@@ -543,6 +543,7 @@ export default function ContributionSkyline({
     let t = 0
     let target = 0
     let entered = false
+    let keep3dHeight = cfg.current.target === 1
     // orbit offsets, eased toward their goals
     let yaw = 0
     let elev = 0
@@ -684,7 +685,7 @@ export default function ContributionSkyline({
       W = w
       // Narrow cards give the weekday names' column to the grid instead; rows get too tight to label.
       gutter = W < 520 ? 0 : labelW
-      dpr = Math.min(2, window.devicePixelRatio || 1)
+      dpr = W < 640 ? Math.min(1.5, window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1)
       const b2 = extent(camera(0), 0, true)
       H2 = 20 + 4 + ((b2.maxy - b2.miny) / (b2.maxx - b2.minx)) * (W - gutter - 4)
       const b3 = extent(camera(1), 1, true)
@@ -704,7 +705,7 @@ export default function ContributionSkyline({
       if (!W || !n) return
       const e = easeInOutCubic(t)
       const cam = camera(e, yaw, elev)
-      const Hc = lerp(H2, H3, e)
+      const Hc = keep3dHeight ? H3 : lerp(H2, H3, e)
       if (Math.abs(Hc - lastH) > 0.2) {
         stage.style.height = Hc.toFixed(1) + "px"
         lastH = Hc
@@ -1060,6 +1061,7 @@ export default function ContributionSkyline({
       if (goal !== target) {
         target = goal
         if (goal === 0) {
+          keep3dHeight = false
           yawGoal = 0
           elevGoal = 0
         }

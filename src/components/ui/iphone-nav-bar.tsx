@@ -114,6 +114,13 @@ export function IPhoneNavBar({
   const dockRef = useRef<HTMLDivElement>(null);
   const isClickingRef = useRef(false);
   const clickTimeoutRef = useRef<number | null>(null);
+  const handledByPointerRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (clickTimeoutRef.current) window.clearTimeout(clickTimeoutRef.current);
+    };
+  }, []);
 
   // ── Continuous Molten Liquid Physics Engine ──
   const activeIndex = Math.max(
@@ -149,13 +156,15 @@ export function IPhoneNavBar({
   useEffect(() => {
     if (controlledActiveId !== undefined) return;
 
-    const handleScroll = () => {
+    let rafId = 0;
+    const syncOnScroll = () => {
+      rafId = 0;
       if (isClickingRef.current || isDragging) return;
 
       const scrollPos = window.scrollY + window.innerHeight * 0.38;
 
       if (window.scrollY < 120) {
-        setInternalActive(items[0].id);
+        setInternalActive((prev) => (prev === items[0].id ? prev : items[0].id));
         return;
       }
 
@@ -182,11 +191,18 @@ export function IPhoneNavBar({
         }
       }
 
-      setInternalActive(currentActiveId);
+      setInternalActive((prev) => (prev === currentActiveId ? prev : currentActiveId));
+    };
+
+    const handleScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(syncOnScroll);
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [controlledActiveId, isDragging, items]);
 
   const scrollToSection = (id: string) => {
@@ -195,6 +211,11 @@ export function IPhoneNavBar({
     clickTimeoutRef.current = window.setTimeout(() => {
       isClickingRef.current = false;
     }, 1100);
+
+    const ev = new CustomEvent("zae-navigate", { detail: { id }, cancelable: true });
+    if (!window.dispatchEvent(ev)) {
+      return;
+    }
 
     if (id === "hero") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -227,6 +248,7 @@ export function IPhoneNavBar({
   // ── Drag / Swipe Handlers (Seamless Molten Liquid Flow) ──
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    handledByPointerRef.current = false;
     setIsDragging(true);
     isClickingRef.current = true;
 
@@ -262,6 +284,7 @@ export function IPhoneNavBar({
     } catch (_) {}
 
     setIsDragging(false);
+    handledByPointerRef.current = true;
 
     // Snap fluidly onto the nearest discrete icon center
     const floatPos = getFloatPosFromClientX(e.clientX);
@@ -281,6 +304,7 @@ export function IPhoneNavBar({
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch (_) {}
     setIsDragging(false);
+    isClickingRef.current = false;
 
     const currentFloat = targetPos.get();
     const finalIndex = Math.min(items.length - 1, Math.max(0, Math.round(currentFloat)));
@@ -288,6 +312,10 @@ export function IPhoneNavBar({
   };
 
   const handleClickItem = (index: number, item: NavItem) => {
+    if (handledByPointerRef.current) {
+      handledByPointerRef.current = false;
+      return;
+    }
     targetPos.set(index);
     setInternalActive(item.id);
     onSelect?.(item.id);
@@ -364,8 +392,6 @@ export function IPhoneNavBar({
                   "0 4px 16px rgba(0, 0, 0, 0.22)",
                   "0 0 16px rgba(255, 255, 255, 0.12)",
                 ].join(", "),
-                backdropFilter: "blur(16px) saturate(170%)",
-                WebkitBackdropFilter: "blur(16px) saturate(170%)",
               }}
             >
               {/* Top liquid surface tension meniscus reflection */}

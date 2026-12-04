@@ -12,6 +12,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
+  ScrollTrigger.config({ ignoreMobileResize: true });
 }
 
 function useGSAP(
@@ -171,13 +172,16 @@ export default function Timeline({
       return Math.max(slider.scrollWidth - window.innerWidth + extraPad, 800);
     };
 
+    const isTouchOrNarrow =
+      window.matchMedia?.("(pointer: coarse)").matches || window.innerWidth <= 768;
+
     const tl = gsap.timeline({
       scrollTrigger: {
         trigger: section,
         start: "top top",
         end: () => `+=${getScrollDistance()}`,
         pin: true,
-        scrub: 0.6,
+        scrub: isTouchOrNarrow ? 0.2 : 0.5,
         anticipatePin: 1,
         invalidateOnRefresh: true,
       },
@@ -189,28 +193,57 @@ export default function Timeline({
       {
         x: () => -getScrollDistance(),
         ease: "none",
+        force3D: true,
       },
       0
     );
 
-    // 2. Animate central progress line
+    // 2. Animate central progress line (GPU-composited scaleX)
     tl.fromTo(
       ".timeline-progress-line",
-      { width: "0%" },
+      { scaleX: 0 },
       {
-        width: "100%",
+        scaleX: 1,
         ease: "none",
+        force3D: true,
       },
       0
     );
 
-    const handleResize = () => {
-      ScrollTrigger.refresh();
+    let refreshTimer: number | null = null;
+    let pendingRefresh = false;
+    const scheduleRefresh = () => {
+      if ((window as unknown as { __zaeNavScrolling?: boolean }).__zaeNavScrolling) {
+        pendingRefresh = true;
+        return;
+      }
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        pendingRefresh = false;
+        ScrollTrigger.refresh();
+      }, 150);
     };
 
-    window.addEventListener("resize", handleResize);
-    const timer1 = setTimeout(() => ScrollTrigger.refresh(), 200);
-    const timer2 = setTimeout(() => ScrollTrigger.refresh(), 800);
+    const onNavEnd = () => {
+      if (pendingRefresh) {
+        pendingRefresh = false;
+        ScrollTrigger.refresh();
+      }
+    };
+
+    window.addEventListener("resize", scheduleRefresh, { passive: true });
+    window.addEventListener("zae-nav-scroll-end", onNavEnd);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(scheduleRefresh) : null;
+    if (ro) {
+      ro.observe(slider);
+      if (document.body) ro.observe(document.body);
+    }
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(scheduleRefresh).catch(() => {});
+    }
+    const timer1 = setTimeout(scheduleRefresh, 200);
+    const timer2 = setTimeout(scheduleRefresh, 800);
 
     // Touch swipe support on mobile: swiping left/right directly advances/rewinds the timeline
     let touchStartX = 0;
@@ -234,7 +267,7 @@ export default function Timeline({
       }
 
       if (isHorizontalSwipe) {
-        window.scrollBy(0, dx * 0.9);
+        window.scrollBy({ top: dx * 0.9, behavior: "instant" });
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
         if (e.cancelable) e.preventDefault();
@@ -245,7 +278,10 @@ export default function Timeline({
     slider.addEventListener("touchmove", onTouchMove, { passive: false });
 
     return () => {
-      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("resize", scheduleRefresh);
+      window.removeEventListener("zae-nav-scroll-end", onNavEnd);
+      ro?.disconnect();
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       clearTimeout(timer1);
       clearTimeout(timer2);
       slider.removeEventListener("touchstart", onTouchStart);
@@ -302,8 +338,10 @@ export default function Timeline({
                 style={{
                   backgroundColor: activeColor,
                   boxShadow: "0 0 10px #e8702a, 0 0 4px #e8702a",
-                  width: "0%",
-                  willChange: "width",
+                  width: "100%",
+                  transform: "scaleX(0)",
+                  transformOrigin: "left center",
+                  willChange: "transform",
                 }}
               />
             </div>
@@ -351,7 +389,7 @@ export default function Timeline({
                           : { top: "calc(50% + 40px)" }),
                       }}
                     >
-                      <div className="p-4 max-[600px]:p-3 rounded-2xl bg-zinc-950/95 border border-white/12 shadow-xl backdrop-blur-md hover:border-orange-500/40 transition-colors">
+                      <div className="p-4 max-[600px]:p-3 rounded-2xl bg-zinc-950/95 border border-white/12 shadow-xl backdrop-blur-md max-md:backdrop-blur-none hover:border-orange-500/40 transition-colors">
                         <div className="flex items-center gap-2 mb-1.5">
                           <span
                             className="text-[11px] max-[600px]:text-[10px] font-bold px-2 py-0.5 rounded-full"

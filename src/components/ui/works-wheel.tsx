@@ -19,7 +19,9 @@ export interface WorksWheelItem {
   /** Project name. Shown beside the front card and in the index. */
   title: string;
   /** Cover art. Any src an <img> takes. */
-  image: string;
+  image?: string;
+  /** Icon element displayed in the card instead of an image. */
+  icon?: React.ReactNode;
   /** Where the card links to. Omit for a wheel that only browses. */
   href?: string;
 }
@@ -194,20 +196,27 @@ export function WorksWheel({
     if (!stage.h) return;
     let frame = 0;
     let running = false;
+    let lastTime = 0;
     const { ringR, ringScale, drumR, bow } = metrics;
 
-    const draw = () => {
+    const draw = (now?: number) => {
       if (!isVisibleRef.current) {
         running = false;
+        lastTime = 0;
         return;
       }
+
+      const tNow = now ?? performance.now();
+      const dt = lastTime ? Math.min(0.05, Math.max(0.001, (tNow - lastTime) / 1000)) : 1 / 60;
+      lastTime = tNow;
 
       const gap = target.current - turn.current;
       const isSettled = Math.abs(gap) < 0.0005;
       if (isSettled) {
         turn.current = target.current;
       } else {
-        turn.current += gap * (reduced ? 1 : EASE);
+        const k = reduced ? 1 : 1 - Math.exp(-dt * (EASE * 60));
+        turn.current += gap * k;
       }
 
       const t = turn.current;
@@ -248,12 +257,14 @@ export function WorksWheel({
         frame = requestAnimationFrame(draw);
       } else {
         running = false;
+        lastTime = 0;
       }
     };
 
     const kick = () => {
       if (!running && isVisibleRef.current) {
         running = true;
+        lastTime = 0;
         frame = requestAnimationFrame(draw);
       }
     };
@@ -320,25 +331,34 @@ export function WorksWheel({
         role="listbox"
         aria-label={label}
         aria-activedescendant={`works-wheel-${active}`}
-        className="focus-visible:outline-foreground absolute inset-0 cursor-grab touch-pan-x outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 active:cursor-grabbing"
+        className="focus-visible:outline-foreground absolute inset-0 cursor-grab touch-pan-y sm:touch-pan-x outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 active:cursor-grabbing"
         style={{ perspective: `${metrics.depth}px` }}
         onPointerDown={(event) => {
-          drag.current = event.clientY;
+          const useHorizontal = event.pointerType !== "mouse" && window.innerWidth < 640;
+          drag.current = useHorizontal ? event.clientX : event.clientY;
           hasMoved.current = false;
-          event.currentTarget.setPointerCapture(event.pointerId);
+          if (event.pointerType === "mouse") {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }
         }}
         onPointerMove={(event) => {
           if (drag.current === null) return;
-          if (Math.abs(event.clientY - drag.current) > 4) {
+          const useHorizontal = event.pointerType !== "mouse" && window.innerWidth < 640;
+          const coord = useHorizontal ? event.clientX : event.clientY;
+          if (Math.abs(coord - drag.current) > 4) {
             hasMoved.current = true;
           }
-          to(target.current + (drag.current - event.clientY) / DRAG_UNITS);
-          drag.current = event.clientY;
+          to(target.current + (drag.current - coord) / DRAG_UNITS);
+          drag.current = coord;
         }}
         onPointerUp={() => {
-          // Land on an item rather than between two.
+          // Land on an item (or ring) rather than between two.
           drag.current = null;
-          if (target.current > 1) to(Math.round(target.current));
+          to(Math.round(target.current));
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          to(Math.round(target.current));
         }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") to(Math.round(target.current) + 1);
@@ -374,19 +394,54 @@ export function WorksWheel({
                     height: metrics.cardH,
                     marginLeft: -metrics.cardW / 2,
                     marginTop: -metrics.cardH / 2,
+                    willChange: "transform, opacity",
                   }}
                 >
-                  <span className="bg-muted shadow-foreground/12 relative block size-full overflow-hidden rounded-lg shadow-[0_18px_40px_-18px_var(--tw-shadow-color)]">
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      draggable={false}
-                      loading="lazy"
-                      decoding="async"
-                      className="size-full object-cover"
-                    />
+                  <span
+                    className={cn(
+                      "relative block size-full overflow-hidden rounded-xl shadow-[0_18px_40px_-18px_var(--tw-shadow-color)]",
+                      item.icon
+                        ? "border border-white/15 bg-[#111116] shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_18px_40px_-18px_rgba(0,0,0,0.85)] transition-colors duration-200 group-hover:border-[#e8702a]/55"
+                        : "bg-muted shadow-foreground/12",
+                    )}
+                  >
+                    {item.icon ? (
+                      <span
+                        className="relative flex size-full items-center justify-center overflow-hidden"
+                        style={{
+                          background:
+                            "radial-gradient(circle at 50% 46%, rgba(232,112,42,0.18) 0%, rgba(232,112,42,0.04) 50%, rgba(17,17,22,0) 80%)",
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="flex items-center justify-center text-[#e8702a] transition-transform duration-300 group-hover:scale-110"
+                          style={{
+                            fontSize: `${Math.max(26, Math.round(metrics.cardH * 0.38))}px`,
+                          }}
+                        >
+                          {item.icon}
+                        </span>
+                      </span>
+                    ) : item.image ? (
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        draggable={false}
+                        loading="eager"
+                        decoding="async"
+                        className="size-full object-cover"
+                      />
+                    ) : null}
                     {action && item.href ? (
-                      <span className="bg-background/80 text-foreground pointer-events-none absolute right-3 bottom-3 flex translate-y-1 items-center gap-1 rounded-full px-2.5 py-1 text-[0.7rem] opacity-0 backdrop-blur-sm transition group-hover:translate-y-0 group-hover:opacity-100">
+                      <span
+                        className={cn(
+                          "pointer-events-none absolute right-3 bottom-3 flex translate-y-1 items-center gap-1 rounded-full px-2.5 py-1 text-[0.7rem] opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100",
+                          item.icon
+                            ? "border border-white/15 bg-black/75 text-white/90"
+                            : "bg-background/80 text-foreground backdrop-blur-sm",
+                        )}
+                      >
                         <svg
                           viewBox="0 0 12 12"
                           className="size-2.5"
@@ -424,7 +479,7 @@ export function WorksWheel({
       </div>
       <div
         ref={titleRef}
-        className="pointer-events-none absolute top-1/2 left-[8%] -translate-y-1/2 tracking-tight opacity-0 font-medium z-10"
+        className="pointer-events-none absolute top-[7%] left-1/2 -translate-x-1/2 sm:top-1/2 sm:left-[8%] sm:translate-x-0 sm:-translate-y-1/2 text-center sm:text-left whitespace-nowrap tracking-tight opacity-0 font-medium z-10"
         style={{ fontSize: metrics.title }}
       >
         {items[active]?.title}

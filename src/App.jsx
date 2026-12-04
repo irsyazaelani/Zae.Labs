@@ -5,6 +5,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
+  ScrollTrigger.config({ ignoreMobileResize: true });
 }
 import { Code2, Bot, Video, Zap, Menu, ArrowRight, X, Search, ChevronDown, ChevronUp, ExternalLink, Award, BookOpen, Wrench, GraduationCap, Copy, Check, Cpu, Mic, MicOff, Send, Trash2, Volume2, VolumeX, Sparkles, Terminal, Activity, Server } from "lucide-react";
 import { FaDatabase, FaGithub, FaMicroscope, FaRobot, FaCheckCircle, FaSpotify, FaDiscord, FaInstagram, FaTiktok, FaBook, FaGraduationCap, FaTrophy, FaScroll, FaLinkedin, FaTwitter, FaEnvelope } from "react-icons/fa";
@@ -15,7 +16,6 @@ const WorksWheel = lazy(() => import("./components/ui/works-wheel"));
 const GlyphPortal = lazy(() => import("./components/ui/glyph-portal"));
 const Timeline = lazy(() => import("./components/ui/timeline"));
 import { IPhoneNavBar } from "./components/ui/iphone-nav-bar";
-import { LiquidButton, GlassFilter } from "./components/ui/liquid-glass-button";
 import MorphOrb from "./components/ui/ai-thiking-orb-and-input";
 
 // ─── Asset URLs ───────────────────────────────────────────────────────────────
@@ -25,16 +25,9 @@ const BG_IMAGE_2 =
   "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260609_201152_bba90a12-bf12-459f-91f0-51f237dbaf3b.png&w=1280&q=85";
 const PROFILE_PHOTO = "/Zae.jpg";
 
-// ─── Global CSS & Liquid Glass Filter ──────────────────────────────────────────
-function LiquidGlassFilter() {
-  return <GlassFilter />;
-}
-
 const GLOBAL_CSS = `
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@1,400;1,500;1,600&display=swap');
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   html {
-    scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -134,27 +127,30 @@ const GLOBAL_CSS = `
     }
   }
 
-  /* HP Jadul / Low-end Mobile Performance Optimizations */
-  @media (max-width: 768px) {
-    .glass-panel::before { display: none !important; }
-    .glass-panel {
-      backdrop-filter: blur(8px) !important;
-      -webkit-backdrop-filter: blur(8px) !important;
-    }
-    section:not(#hero):not(#portfolio):not(#experience):not(#gallery):not(#tools) {
-      content-visibility: auto;
-      contain-intrinsic-size: 1px 650px;
-    }
+  .zae-hero-paused .hero-rock-float {
+    animation-play-state: paused !important;
   }
 
-  @media (max-width: 480px) {
-    .glass-panel {
+  /* Mobile / Low-end Phone Performance Optimizations */
+  @media (max-width: 768px) {
+    .glass-panel::before { display: none !important; }
+    .glass-panel,
+    .zae-skyline-widget,
+    .zae-mobile-flat,
+    .mo-surface {
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
-      background: rgba(16, 16, 18, 0.94) !important;
     }
-    .scroll-deco {
+    .glass-panel {
+      background: rgba(16, 16, 21, 0.90) !important;
+    }
+    .scroll-deco,
+    .zae-ambient-noise {
       display: none !important;
+    }
+    .zae-ambient-orb-a,
+    .zae-ambient-orb-b {
+      animation: none !important;
     }
   }
 
@@ -301,7 +297,109 @@ const GLOBAL_CSS = `
   .loader-strobe { animation: loaderFloatBounce 4s infinite ease-in-out, loaderStrobe 0.8s infinite; }
   .loader-strobe-v2 { animation: loaderFloatBounce 4s infinite ease-in-out, loaderStrobeV2 0.8s infinite; }
   #loader-paint13 stop { animation: loaderGradientShift 4s infinite alternate; }
+
+  /* ─── Atmospheric Studio Backdrop & Section Framing ─── */
+  body { background: #06060a; }
+  @keyframes ambientDriftA {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50%      { transform: translate3d(-4%, 4%, 0) scale(1.06); }
+  }
+  @keyframes ambientDriftB {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50%      { transform: translate3d(5%, -4%, 0) scale(1.05); }
+  }
+  .zae-ambient-orb-a {
+    animation: ambientDriftA 24s ease-in-out infinite;
+    will-change: transform;
+  }
+  .zae-ambient-orb-b {
+    animation: ambientDriftB 28s ease-in-out infinite;
+    will-change: transform;
+  }
+  .zae-ambient-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.032) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.032) 1px, transparent 1px),
+      radial-gradient(circle, rgba(255,255,255,0.045) 1px, transparent 1px);
+    background-size: 72px 72px, 72px 72px, 24px 24px;
+    -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.35) 70%, transparent 100%);
+    mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.35) 70%, transparent 100%);
+  }
+  .zae-ambient-noise {
+    position: absolute;
+    inset: 0;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+    background-size: 160px 160px;
+  }
+  .zae-section-divider::before { content: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .zae-ambient-orb-a, .zae-ambient-orb-b { animation: none; }
+  }
 `;
+
+// ─── Atmospheric Studio Backdrop ─────────────────────────────────────────────
+function AmbientBackdrop() {
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 0,
+        pointerEvents: "none",
+        overflow: "hidden",
+        background:
+          "linear-gradient(180deg, #06060a 0%, #0a0a11 38%, #07060b 72%, #050508 100%)",
+      }}
+    >
+      <div className="zae-ambient-grid" />
+      <div
+        className="zae-ambient-orb-a"
+        style={{
+          position: "absolute",
+          top: "-14%",
+          right: "-10%",
+          width: "min(72vw, 760px)",
+          height: "min(72vw, 760px)",
+          borderRadius: "50%",
+          background:
+            "radial-gradient(closest-side, rgba(232,112,42,0.17) 0%, rgba(232,112,42,0.06) 48%, transparent 100%)",
+        }}
+      />
+      <div
+        className="zae-ambient-orb-b"
+        style={{
+          position: "absolute",
+          top: "32%",
+          left: "-16%",
+          width: "min(68vw, 720px)",
+          height: "min(68vw, 720px)",
+          borderRadius: "50%",
+          background:
+            "radial-gradient(closest-side, rgba(79,70,229,0.13) 0%, rgba(56,189,248,0.045) 52%, transparent 100%)",
+        }}
+      />
+      <div
+        className="zae-ambient-orb-a"
+        style={{
+          position: "absolute",
+          bottom: "-18%",
+          right: "8%",
+          width: "min(64vw, 680px)",
+          height: "min(64vw, 680px)",
+          borderRadius: "50%",
+          background:
+            "radial-gradient(closest-side, rgba(245,158,11,0.11) 0%, rgba(232,112,42,0.04) 50%, transparent 100%)",
+          animationDelay: "-12s",
+        }}
+      />
+      <div className="zae-ambient-noise" />
+    </div>
+  );
+}
 
 // ─── Logo ─────────────────────────────────────────────────────────────────────
 function LogoIcon({ size = 26, fill = "#fff" }) {
@@ -413,38 +511,10 @@ function ScrollSpin({ size = 280, accent = "#e8702a", reverse = false, dim = 1, 
 }
 
 // ─── Reveal Layer (GPU Gradient Mask — Zero CPU Canvas toDataURL) ─────────────
-function RevealLayer({ image, cursorX, cursorY }) {
-  const divRef = useRef(null);
-  const radiusRef = useRef(105);
-
-  useEffect(() => {
-    const updateRadius = () => {
-      if (typeof window === "undefined") return;
-      const w = window.innerWidth;
-      // Focused tap spotlight: 105px on mobile, 125px on tablet, 180px on desktop
-      radiusRef.current = w < 480 ? 105 : w < 768 ? 125 : 180;
-    };
-    updateRadius();
-    window.addEventListener("resize", updateRadius, { passive: true });
-    return () => window.removeEventListener("resize", updateRadius);
-  }, []);
-
-  useEffect(() => {
-    const div = divRef.current;
-    if (!div) return;
-
-    const x = cursorX > -500 ? cursorX : (typeof window !== "undefined" ? window.innerWidth * 0.5 : 500);
-    const y = cursorY > -500 ? cursorY : (typeof window !== "undefined" ? window.innerHeight * 0.44 : 350);
-    const r = radiusRef.current;
-
-    const mask = `radial-gradient(circle ${r}px at ${x}px ${y}px, black 0%, black 42%, rgba(0,0,0,0.55) 72%, transparent 100%)`;
-    div.style.maskImage = mask;
-    div.style.webkitMaskImage = mask;
-  }, [cursorX, cursorY]);
-
+function RevealLayer({ image, revealRef }) {
   return (
     <div
-      ref={divRef}
+      ref={revealRef}
       className="hero-rock-float"
       style={{
         position: "absolute",
@@ -475,15 +545,55 @@ function Nav({ unlocked }) {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
+    let rafId = 0;
+    const syncNav = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      setScrolled((prev) => (prev === (y > 20) ? prev : y > 20));
+      if (window.__zaeNavScrolling) return;
+      if (y < 120) {
+        setActive((prev) => (prev === "Zae Labs" ? prev : "Zae Labs"));
+        return;
+      }
+      const probe = y + window.innerHeight * 0.35;
+      const entries = NAV_LINKS.map(({ label, href }) => {
+        const id = href.slice(1);
+        const el = document.getElementById(id);
+        if (!el) return null;
+        const target = el.parentElement?.classList?.contains("pin-spacer") ? el.parentElement : el;
+        return { label, top: target.getBoundingClientRect().top + y };
+      }).filter(Boolean).sort((a, b) => a.top - b.top);
+
+      let current = "Zae Labs";
+      for (const entry of entries) {
+        if (probe >= entry.top) current = entry.label;
+      }
+      setActive((prev) => (prev === current ? prev : current));
     };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(syncNav);
+    };
+
+    const onNavActive = (e) => {
+      const id = e?.detail?.id;
+      const found = NAV_LINKS.find((item) => item.href === `#${id}`);
+      if (found) setActive(found.label);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("zae-nav-scroll-end", syncNav);
+    window.addEventListener("zae-nav-active", onNavActive);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("zae-nav-scroll-end", syncNav);
+      window.removeEventListener("zae-nav-active", onNavActive);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, []);
 
   return (
-    <nav style={{
+    <nav className="zae-mobile-flat" style={{
       position: "fixed",
       top: 0,
       left: 0,
@@ -584,7 +694,7 @@ function Nav({ unlocked }) {
 }
 
 // ─── Animated Zae Labs Title (Interactive Kinetic Glyphs) ──────────────────────
-function AnimatedZaeLabsTitle({ cursorPos }) {
+function AnimatedZaeLabsTitle() {
   const letters = [
     { char: "Z", delay: 0.05 },
     { char: "a", delay: 0.10 },
@@ -642,14 +752,39 @@ function AnimatedZaeLabsTitle({ cursorPos }) {
 
 // ─── Hero (Zae Labs) ─────────────────────────────────────────────────────────
 function HeroSection({ unlocked, setUnlocked }) {
+  const heroRef = useRef(null);
+  const revealRef = useRef(null);
   const mouseRef = useRef({ x: -999, y: -999 });
   const smoothRef = useRef({ x: -999, y: -999 });
-  const [cursorPos, setCursorPos] = useState({ x: -999, y: -999 });
+  const radiusRef = useRef(180);
 
   useEffect(() => {
     let lastActiveTime = 0;
     let isUserActive = false;
     let animId = null;
+    let lastNow = 0;
+    let lastMobilePaint = 0;
+    let isVisible = true;
+    const lastPainted = { x: -9999, y: -9999, r: -1 };
+
+    const updateRadius = () => {
+      if (typeof window === "undefined") return;
+      const w = window.innerWidth;
+      radiusRef.current = w < 480 ? 105 : w < 768 ? 125 : 180;
+    };
+    updateRadius();
+
+    const paintMask = (x, y, r) => {
+      const div = revealRef.current;
+      if (!div) return;
+      if (x === lastPainted.x && y === lastPainted.y && r === lastPainted.r) return;
+      lastPainted.x = x;
+      lastPainted.y = y;
+      lastPainted.r = r;
+      const mask = `radial-gradient(circle ${r}px at ${x}px ${y}px, black 0%, black 42%, rgba(0,0,0,0.55) 72%, transparent 100%)`;
+      div.style.maskImage = mask;
+      div.style.webkitMaskImage = mask;
+    };
 
     const onPointerMove = (e) => {
       mouseRef.current.x = e.clientX;
@@ -694,6 +829,7 @@ function HeroSection({ unlocked, setUnlocked }) {
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("touchmove", onTouchMove, { passive: true });
     window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("resize", updateRadius, { passive: true });
 
     // Initial position at center of viewport
     const initX = typeof window !== "undefined" ? window.innerWidth * 0.5 : 500;
@@ -702,8 +838,18 @@ function HeroSection({ unlocked, setUnlocked }) {
     smoothRef.current.y = initY;
     mouseRef.current.x = initX;
     mouseRef.current.y = initY;
+    paintMask(Math.round(initX), Math.round(initY), radiusRef.current);
 
     const loop = (now) => {
+      if (!isVisible) {
+        animId = null;
+        lastNow = 0;
+        return;
+      }
+
+      const dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)) : 1 / 60;
+      lastNow = now;
+
       const isIdle = (now - lastActiveTime) > 2200;
       let targetX = mouseRef.current.x;
       let targetY = mouseRef.current.y;
@@ -718,39 +864,80 @@ function HeroSection({ unlocked, setUnlocked }) {
         targetY = cy + Math.cos(t * 0.8) * (isSmall ? 25 : 45);
       }
 
-      const dx = targetX - smoothRef.current.x;
-      const dy = targetY - smoothRef.current.y;
-      smoothRef.current.x += dx * 0.16;
-      smoothRef.current.y += dy * 0.16;
+      const k = 1 - Math.exp(-dt * 10.5);
+      smoothRef.current.x += (targetX - smoothRef.current.x) * k;
+      smoothRef.current.y += (targetY - smoothRef.current.y) * k;
 
-      setCursorPos({
-        x: Math.round(smoothRef.current.x),
-        y: Math.round(smoothRef.current.y),
-      });
+      const isSmallIdle = (isIdle || !isUserActive) && typeof window !== "undefined" && window.innerWidth < 768;
+      if (!isSmallIdle || (now - lastMobilePaint) >= 42) {
+        lastMobilePaint = now;
+        paintMask(
+          Math.round(smoothRef.current.x),
+          Math.round(smoothRef.current.y),
+          radiusRef.current
+        );
+      }
 
       animId = requestAnimationFrame(loop);
     };
 
-    animId = requestAnimationFrame(loop);
+    const startLoop = () => {
+      if (!animId && isVisible) {
+        lastNow = 0;
+        animId = requestAnimationFrame(loop);
+      }
+    };
+
+    let io = null;
+    if (heroRef.current && typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver(
+        (entries) => {
+          isVisible = entries[0]?.isIntersecting ?? true;
+          heroRef.current?.classList.toggle("zae-hero-paused", !isVisible);
+          if (isVisible) startLoop();
+          else if (animId) {
+            cancelAnimationFrame(animId);
+            animId = null;
+            lastNow = 0;
+          }
+        },
+        { threshold: 0.01 }
+      );
+      io.observe(heroRef.current);
+    }
+
+    startLoop();
 
     return () => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("resize", updateRadius);
+      io?.disconnect();
       if (animId) cancelAnimationFrame(animId);
     };
   }, []);
 
   return (
-    <section id="hero" style={{ position: "relative", width: "100%", overflow: "hidden", height: "100dvh", background: "#000" }}>
+    <section ref={heroRef} id="hero" style={{ position: "relative", width: "100%", overflow: "hidden", height: "100dvh", background: "transparent" }}>
       {/* ─── Continuously Floating & Breathing Interactive Stone Graphic (BG_IMAGE_1 + BG_IMAGE_2) ─── */}
-      <div className="hero-zoom hero-rock-float" style={{ position: "absolute", inset: 0, backgroundImage: `url('${BG_IMAGE_1}')`, backgroundSize: "cover", backgroundPosition: "center", zIndex: 10 }} />
-      <RevealLayer image={BG_IMAGE_2} cursorX={cursorPos.x} cursorY={cursorPos.y} />
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          zIndex: 10,
+          maskImage: "linear-gradient(to bottom, black 0%, black 76%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to bottom, black 0%, black 76%, transparent 100%)",
+        }}
+      >
+        <div className="hero-zoom hero-rock-float" style={{ position: "absolute", inset: 0, backgroundImage: `url('${BG_IMAGE_1}')`, backgroundSize: "cover", backgroundPosition: "center", zIndex: 10 }} />
+        <RevealLayer image={BG_IMAGE_2} revealRef={revealRef} />
+      </div>
 
       {/* ─── Animated Zae Labs Title (with interactive kinetic glyphs) ─── */}
       <div style={{ position: "absolute", top: "14%", left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", padding: "0 20px", pointerEvents: "auto", zIndex: 50 }}>
-        <AnimatedZaeLabsTitle cursorPos={cursorPos} />
+        <AnimatedZaeLabsTitle />
         <span className="hero-anim hero-fade" style={{ display: "block", marginTop: 20, fontSize: "clamp(16px, 2.2vw, 22px)", color: "rgba(255,255,255,0.85)", fontWeight: 600, letterSpacing: "-0.01em", animationDelay: "0.42s", pointerEvents: "none" }}>
           Ideas engineered into real digital products.
         </span>
@@ -850,14 +1037,14 @@ function PortfolioHero() {
   }, []);
 
   return (
-    <section id="portfolio" style={{ position:"relative",background:"#000",color:"#fff",padding:"120px 56px 80px",minHeight:"100vh",display:"flex",alignItems:"center",overflow:"hidden" }}>
+    <section id="portfolio" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"120px clamp(20px, 5vw, 56px) 80px",minHeight:"100vh",display:"flex",alignItems:"center",overflow:"hidden" }}>
       <div className="portfolio-deco-orbit" style={{ position:"absolute",top:"10%",left:"2%",opacity:0.85 }}>
         <ScrollSpin size={180} reverse variant="orbit" />
       </div>
       <div className="portfolio-deco-triangle" style={{ position:"absolute",bottom:"6%",right:"3%",opacity:0.7 }}>
         <ScrollSpin size={150} accent="#ffffff" dim={0.7} variant="triangle" />
       </div>
-      <div id="portfolio-hero-trigger" style={{ maxWidth:1152,margin:"0 auto",width:"100%",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",gap:64,alignItems:"center" }}>
+      <div id="portfolio-hero-trigger" style={{ maxWidth:1152,margin:"0 auto",width:"100%",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(300px,100%),1fr))",gap:64,alignItems:"center" }}>
         {/* Left text */}
         <div className="portfolio-text-col">
           <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:20 }}>Portfolio</p>
@@ -867,14 +1054,17 @@ function PortfolioHero() {
           <h3 style={{ fontSize:"clamp(16px,2vw,20px)",color:"rgba(255,255,255,0.55)",fontWeight:400,marginBottom:28 }}>
             Tech Enthusiast & Student at <span style={{ color:"#fff",fontWeight:600 }}>IPB University</span>
           </h3>
-          <p style={{ fontSize:15,color:"rgba(255,255,255,0.65)",lineHeight:1.8,minHeight:80,maxWidth:520,marginBottom:36 }}>{typed}<span style={{ opacity:0.5 }}>|</span></p>
+          <p style={{ fontSize:15,color:"rgba(255,255,255,0.65)",lineHeight:1.8,maxWidth:520,marginBottom:36,display:"grid" }}>
+            <span aria-hidden="true" style={{ gridArea:"1 / 1", visibility:"hidden" }}>{fullText}|</span>
+            <span style={{ gridArea:"1 / 1" }}>{typed}<span style={{ opacity:0.5 }}>|</span></span>
+          </p>
           <div style={{ display:"flex",gap:12,flexWrap:"wrap" }}>
-            <a href="#experience" style={{ display:"inline-flex",alignItems:"center",gap:10,padding:"13px 26px",background:"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.20)",color:"#fff",borderRadius:9999,fontSize:14,fontWeight:500,transition:"all 0.3s",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)" }}
+            <a href="#experience" className="zae-mobile-flat" style={{ display:"inline-flex",alignItems:"center",gap:10,padding:"13px 26px",background:"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.20)",color:"#fff",borderRadius:9999,fontSize:14,fontWeight:500,transition:"all 0.3s",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)" }}
               onMouseEnter={e => { e.currentTarget.style.background="#fff"; e.currentTarget.style.color="#000"; e.currentTarget.style.borderColor="#fff"; }}
               onMouseLeave={e => { e.currentTarget.style.background="rgba(255,255,255,0.05)"; e.currentTarget.style.color="#fff"; e.currentTarget.style.borderColor="rgba(255,255,255,0.20)"; }}>
               <GraduationCap size={16} /> Get to Know Me
             </a>
-            <a href="#tools" style={{ display:"inline-flex",alignItems:"center",gap:10,padding:"13px 26px",background:"rgba(232,112,42,0.14)",border:"1px solid rgba(232,112,42,0.35)",color:"#e8702a",borderRadius:9999,fontSize:14,fontWeight:500,transition:"all 0.3s",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)" }}
+            <a href="#tools" className="zae-mobile-flat" style={{ display:"inline-flex",alignItems:"center",gap:10,padding:"13px 26px",background:"rgba(232,112,42,0.14)",border:"1px solid rgba(232,112,42,0.35)",color:"#e8702a",borderRadius:9999,fontSize:14,fontWeight:500,transition:"all 0.3s",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)" }}
               onMouseEnter={e => { e.currentTarget.style.background="#e8702a"; e.currentTarget.style.color="#fff"; e.currentTarget.style.borderColor="#e8702a"; }}
               onMouseLeave={e => { e.currentTarget.style.background="rgba(232,112,42,0.10)"; e.currentTarget.style.color="#e8702a"; e.currentTarget.style.borderColor="rgba(232,112,42,0.35)"; }}>
               <Wrench size={16} /> My Tools
@@ -1001,12 +1191,12 @@ function AboutSection() {
   const [activeTab, setActiveTab] = useState("skyline");
 
   return (
-    <section id="about" className="about-section-container" style={{ position:"relative",background:"#050505",color:"#fff",padding:"96px 56px",overflow:"hidden" }}>
+    <section id="about" className="about-section-container zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px 56px",overflow:"hidden" }}>
       <div style={{ position:"absolute",top:0,right:0,width:520,height:520,background:"radial-gradient(circle closest-side at center, rgba(232,112,42,0.48) 0%, rgba(232,112,42,0.22) 35%, rgba(232,112,42,0.06) 65%, rgba(232,112,42,0) 100%)",pointerEvents:"none" }} />
       <div style={{ position:"absolute",top:"8%",right:"4%",opacity:0.9 }}>
         <ScrollSpin size={220} variant="diamond" />
       </div>
-      <div style={{ maxWidth:1152,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",gap:64,alignItems:"start" }}>
+      <div style={{ maxWidth:1152,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(300px,100%),1fr))",gap:64,alignItems:"start" }}>
         <div>
           <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:24 }}>About Zae Labs</p>
           <h2 style={{ fontSize:"clamp(36px,5vw,58px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.95 }}>
@@ -1197,14 +1387,14 @@ const EXPERIENCE_BOTTOM_JOURNEY = [
 
 function ExperienceSection() {
   return (
-    <Suspense fallback={<div style={{ height: "60vh", display: "grid", placeItems: "center", color: "#666" }}>Loading Storyline…</div>}>
+    <Suspense fallback={<div style={{ height: "100vh", display: "grid", placeItems: "center", color: "#666" }}>Loading Storyline…</div>}>
       <Timeline
         title="Growth Storyline"
         periodLabel="2023 — 2026"
         textColor="#ffffff"
         mutedTextColor="rgba(255,255,255,0.65)"
         activeColor="#e8702a"
-        backgroundColor="#000000"
+        backgroundColor="transparent"
         imageUrl="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80"
         imageAlt="Engineering and university workspace"
         topItems={EXPERIENCE_TOP_JOURNEY}
@@ -1276,7 +1466,7 @@ function CertCard({ icon, title, desc, links }) {
 
 function CertificationsSection() {
   return (
-    <section style={{ position:"relative",background:"#050505",color:"#fff",padding:"96px 56px",overflow:"hidden" }}>
+    <section className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}>
       <div style={{ position:"absolute",top:"20%",right:"-6%",opacity:0.8 }}>
         <ScrollSpin size={200} variant="grid" />
       </div>
@@ -1295,16 +1485,16 @@ function CertificationsSection() {
 
 // ─── Tools Collection ─────────────────────────────────────────────────────────
 const TOOLS = [
-  { name:"Database",       keyword:"vscode coding database",     href:"https://maszae-bit.github.io/Login-Zae-Group/", icon:<FaDatabase/>,       image:"/tools/database.svg" },
-  { name:"Github",         keyword:"github repo code",           href:"https://github.com/MasZae-BIT",                 icon:<FaGithub/>,         image:"/tools/github.svg" },
-  { name:"Knowledge Hub",  keyword:"knowledge hub drive flask",  href:"https://drive.google.com/drive/u/1/folders/1rC5fnbguTs4TBfGauJ9_8HD-0uiyKKWg", icon:<FaMicroscope/>, image:"/tools/knowledge.svg" },
-  { name:"Zae AI",         keyword:"chatgpt ai bot microchip",   href:"https://zae-ai.vercel.app/",                    icon:<FaRobot/>,          image:"/tools/zae-ai.svg" },
-  { name:"Grammar Checker",keyword:"grammar checker english spell text", href:"https://grammar-checker-ashen.vercel.app/", icon:<FaCheckCircle/>, image:"/tools/grammar.svg" },
-  { name:"Spotify",        keyword:"spotify music song playlist",href:"https://open.spotify.com/playlist/4T7MrNwyHzB3DwtzaIGFFn?si=ddabd6a078a64c0a", icon:<FaSpotify/>, image:"/tools/spotify.svg" },
-  { name:"Discord",        keyword:"discord social chat",        href:"https://discord.gg/3JdWnYsV",                   icon:<FaDiscord/>,        image:"/tools/discord.svg" },
-  { name:"Instagram DL",   keyword:"instagram social media download", href:"https://maszae-bit.github.io/Instagram-Downloader/", icon:<FaInstagram/>, image:"/tools/instagram.svg" },
-  { name:"TikTok DL",      keyword:"tiktok video social download",   href:"https://maszae-bit.github.io/Tiktok-Downloader/", icon:<FaTiktok/>,       image:"/tools/tiktok.svg" },
-  { name:"Journal Search", keyword:"database sql journal search book", href:"https://maszae-bit.github.io/Journal/",           icon:<FaBook/>,         image:"/tools/journal.svg" },
+  { name:"Database",       keyword:"vscode coding database",            href:"https://maszae-bit.github.io/Login-Zae-Group/", icon:<FaDatabase/> },
+  { name:"Github",         keyword:"github repo code",                  href:"https://github.com/MasZae-BIT",                 icon:<FaGithub/> },
+  { name:"Knowledge Hub",  keyword:"knowledge hub drive flask",         href:"https://drive.google.com/drive/u/1/folders/1rC5fnbguTs4TBfGauJ9_8HD-0uiyKKWg", icon:<FaMicroscope/> },
+  { name:"Zae AI",         keyword:"chatgpt ai bot microchip",          href:"https://zae-ai.vercel.app/",                    icon:<FaRobot/> },
+  { name:"Grammar Checker",keyword:"grammar checker english spell text", href:"https://grammar-checker-ashen.vercel.app/",     icon:<FaCheckCircle/> },
+  { name:"Spotify",        keyword:"spotify music song playlist",       href:"https://open.spotify.com/playlist/4T7MrNwyHzB3DwtzaIGFFn?si=ddabd6a078a64c0a", icon:<FaSpotify/> },
+  { name:"Discord",        keyword:"discord social chat",               href:"https://discord.gg/3JdWnYsV",                   icon:<FaDiscord/> },
+  { name:"Instagram DL",   keyword:"instagram social media download",   href:"https://maszae-bit.github.io/Instagram-Downloader/", icon:<FaInstagram/> },
+  { name:"TikTok DL",      keyword:"tiktok video social download",      href:"https://maszae-bit.github.io/Tiktok-Downloader/", icon:<FaTiktok/> },
+  { name:"Journal Search", keyword:"database sql journal search book",  href:"https://maszae-bit.github.io/Journal/",           icon:<FaBook/> },
 ];
 
 // ─── Gallery Scroll Section (3D tilt scroll animation) ────────────────────────
@@ -1326,14 +1516,74 @@ const GALLERY_HOLD_END = 0.9;
 function GalleryScrollSection() {
   const containerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(false);
-  const [activePhoto, setActivePhoto] = useState(0);
+  const [slideState, setSlideState] = useState(() => ({
+    active: 0,
+    base: 0,
+    entering: [],
+    z: GALLERY_PHOTOS.map((_, i) => (i === 0 ? 1 : 0)),
+    topZ: 1,
+  }));
+  const settleTimerRef = useRef(null);
+  const lastScrollIdxRef = useRef(0);
+
+  const activePhoto = slideState.active;
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth <= 768);
     checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
+    window.addEventListener("resize", checkMobile, { passive: true });
+    // Pre-decode gallery images so slide crossfades never stutter on first reveal
+    GALLERY_PHOTOS.forEach((src) => {
+      const img = new Image();
+      img.src = src;
+      img.decode?.().catch(() => {});
+    });
+    return () => {
+      window.removeEventListener("resize", checkMobile);
+      if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+    };
   }, []);
+
+  const goToPhoto = (nextIdx) => {
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+    setSlideState((prev) => {
+      if (prev.active === nextIdx) return prev;
+      if (nextIdx === prev.base) {
+        return {
+          ...prev,
+          active: nextIdx,
+          entering: [],
+        };
+      }
+      const existingPos = prev.entering.indexOf(nextIdx);
+      if (existingPos !== -1) {
+        return {
+          ...prev,
+          active: nextIdx,
+          entering: prev.entering.slice(0, existingPos + 1),
+        };
+      }
+      const nextTopZ = prev.topZ + 1;
+      const nextZ = [...prev.z];
+      nextZ[nextIdx] = nextTopZ;
+      return {
+        active: nextIdx,
+        base: prev.base,
+        entering: [...prev.entering, nextIdx],
+        z: nextZ,
+        topZ: nextTopZ,
+      };
+    });
+    settleTimerRef.current = setTimeout(() => {
+      setSlideState((prev) => ({
+        active: prev.active,
+        base: prev.active,
+        entering: [],
+        z: GALLERY_PHOTOS.map((_, i) => (i === prev.active ? 1 : 0)),
+        topZ: 1,
+      }));
+    }, 600);
+  };
 
   // offset "start start" → "end end": progres dihitung sepanjang tinggi container
   const { scrollYProgress } = useScroll({
@@ -1341,35 +1591,37 @@ function GalleryScrollSection() {
     offset: ["start start", "end end"],
   });
 
-  // Spring bikin gerakan tilt 3D sangat halus mengikuti scroll
+  // Spring bikin gerakan tilt 3D & perpindahan slide sangat halus mengikuti scroll
   const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 90,
-    damping: 24,
-    mass: 0.6,
+    stiffness: 110,
+    damping: 26,
+    mass: 0.55,
   });
 
   const rotate = useTransform(smoothProgress, [0, GALLERY_ENTRY_END], [22, 0]);
   const scale = useTransform(smoothProgress, [0, GALLERY_ENTRY_END], isMobile ? [0.75, 0.92] : [1.05, 1]);
   const translate = useTransform(smoothProgress, [0, GALLERY_ENTRY_END], [0, -80]);
 
-  // Ganti foto aktif berdasarkan posisi scroll di fase "hold" (0.22 -> 0.90)
+  // Ganti foto aktif berdasarkan smoothProgress sehingga bebas lompatan/jitter saat scroll
   useEffect(() => {
-    return scrollYProgress.on("change", (v) => {
-      if (v <= GALLERY_ENTRY_END) {
-        setActivePhoto((prev) => (prev === 0 ? prev : 0));
-        return;
+    return smoothProgress.on("change", (v) => {
+      let idx = 0;
+      if (v > GALLERY_ENTRY_END) {
+        const holdProgress = Math.min(
+          1,
+          Math.max(0, (v - GALLERY_ENTRY_END) / (GALLERY_HOLD_END - GALLERY_ENTRY_END))
+        );
+        idx = Math.min(
+          GALLERY_PHOTOS.length - 1,
+          Math.floor(holdProgress * GALLERY_PHOTOS.length)
+        );
       }
-      const holdProgress = Math.min(
-        1,
-        Math.max(0, (v - GALLERY_ENTRY_END) / (GALLERY_HOLD_END - GALLERY_ENTRY_END))
-      );
-      const idx = Math.min(
-        GALLERY_PHOTOS.length - 1,
-        Math.floor(holdProgress * GALLERY_PHOTOS.length)
-      );
-      setActivePhoto((prev) => (prev === idx ? prev : idx));
+      if (idx !== lastScrollIdxRef.current) {
+        lastScrollIdxRef.current = idx;
+        goToPhoto(idx);
+      }
     });
-  }, [scrollYProgress]);
+  }, [smoothProgress]);
 
   // Touch gesture support di HP: usap foto ke kiri/kanan untuk ganti foto manual
   const touchStartX = useRef(0);
@@ -1387,15 +1639,15 @@ function GalleryScrollSection() {
     const dy = touchStartY.current - e.changedTouches[0].clientY;
     if (Math.abs(dx) > Math.abs(dy) + 10 && Math.abs(dx) > 30) {
       if (dx > 0) {
-        setActivePhoto((prev) => Math.min(GALLERY_PHOTOS.length - 1, prev + 1));
+        goToPhoto(Math.min(GALLERY_PHOTOS.length - 1, activePhoto + 1));
       } else {
-        setActivePhoto((prev) => Math.max(0, prev - 1));
+        goToPhoto(Math.max(0, activePhoto - 1));
       }
     }
   };
 
   return (
-    <section id="gallery" style={{ position: "relative", background: "#050505", color: "#fff" }}>
+    <section id="gallery" className="zae-section-divider" style={{ position: "relative", background: "transparent", color: "#fff" }}>
       {/* Container tinggi = jarak scroll untuk animasi 3D tilt & cycling foto */}
       <div ref={containerRef} style={{ position: "relative", height: isMobile ? "260vh" : "320vh" }}>
         {/* Sticky frame: nempel di viewport selama scroll di container */}
@@ -1437,7 +1689,7 @@ function GalleryScrollSection() {
                 scale,
                 boxShadow: isMobile
                   ? "0 14px 32px rgba(0,0,0,0.55)"
-                  : "0 0 #0000004d, 0 9px 20px #0000004a, 0 37px 37px #00000042, 0 84px 50px #00000026, 0 149px 60px #0000000a, 0 233px 65px #00000003",
+                  : "0 24px 60px rgba(0,0,0,0.65)",
                 maxWidth: 960,
                 margin: isMobile ? "-24px auto 0" : "-48px auto 0",
                 aspectRatio: "16/9",
@@ -1446,7 +1698,7 @@ function GalleryScrollSection() {
                 padding: isMobile ? 8 : 20,
                 background: "#161616",
                 borderRadius: 30,
-                transformStyle: "preserve-3d",
+                transformStyle: isMobile ? "flat" : "preserve-3d",
                 willChange: "transform",
               }}
             >
@@ -1460,31 +1712,41 @@ function GalleryScrollSection() {
                   background: "#0a0a0a",
                 }}
               >
-                {/* Layer Foto dengan Animasi Opacity & Cinematic Ken Burns Zoom */}
-                {GALLERY_PHOTOS.map((src, i) => (
-                  <img
-                    key={src}
-                    src={src}
-                    alt={`Zae Labs moment ${i + 1}`}
-                    loading="eager"
-                    decoding="async"
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      width: "100%",
-                      height: "100%",
-                      objectFit: "cover",
-                      display: "block",
-                      opacity: activePhoto === i ? 1 : 0,
-                      transform: activePhoto === i ? "scale(1)" : "scale(1.06)",
-                      transition: "opacity 0.65s cubic-bezier(0.16,1,0.3,1), transform 0.8s cubic-bezier(0.16,1,0.3,1)",
-                      willChange: "opacity, transform",
-                    }}
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
-                  />
-                ))}
+                {/* Layer Foto berlapis (base solid di bawah, slide baru fade-in di atas tanpa flash gelap) */}
+                {GALLERY_PHOTOS.map((src, i) => {
+                  const isBase = i === slideState.base;
+                  const isEntering = slideState.entering.includes(i);
+                  const isExiting = !isBase && !isEntering && slideState.z[i] > 0;
+                  const visible = isBase || isEntering;
+                  const isTransitioning = isEntering || isExiting;
+                  return (
+                    <img
+                      key={src}
+                      src={src}
+                      alt={`Zae Labs moment ${i + 1}`}
+                      loading="eager"
+                      decoding="async"
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        display: "block",
+                        zIndex: slideState.z[i],
+                        opacity: visible ? 1 : 0,
+                        transform: visible ? "scale(1)" : "scale(1.035)",
+                        transition: isTransitioning
+                          ? "opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1)"
+                          : "none",
+                        willChange: isTransitioning ? "opacity, transform" : "auto",
+                      }}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  );
+                })}
 
                 {/* Dot indicator dengan kontrol interaktif */}
                 <div
@@ -1496,14 +1758,14 @@ function GalleryScrollSection() {
                     display: "flex",
                     justifyContent: "center",
                     gap: 8,
-                    zIndex: 2,
+                    zIndex: 100,
                   }}
                 >
                   {GALLERY_PHOTOS.map((_, i) => (
                     <button
                       key={i}
                       type="button"
-                      onClick={() => setActivePhoto(i)}
+                      onClick={() => goToPhoto(i)}
                       aria-label={`Photo ${i + 1}`}
                       style={{
                         border: "none",
@@ -1544,6 +1806,7 @@ function getToolsCarouselConfig(width) {
 
 function ToolCard({ tool, index, total, progress, config }) {
   const offset = useTransform(progress, (p) => {
+    if (total <= 1) return 0;
     let diff = (index - p) % total;
     if (diff > total / 2) diff -= total;
     if (diff < -total / 2) diff += total;
@@ -1551,20 +1814,26 @@ function ToolCard({ tool, index, total, progress, config }) {
   });
 
   const x = useTransform(offset, (o) => o * config.xMultiplier);
-  const rotate = useTransform(offset, (o) => (Math.abs(o) < 0.05 ? 0 : o * config.rotationMultiplier));
-  const y = useTransform(offset, (o) => (Math.abs(o) < 0.05 ? 0 : Math.abs(o) * config.yMultiplier));
+  const rotate = useTransform(offset, (o) => o * config.rotationMultiplier);
+  const y = useTransform(offset, (o) => Math.abs(o) * config.yMultiplier);
   const scale = useTransform(offset, (o) => 1 - Math.abs(o) * config.scaleReduction);
-  const opacity = useTransform(offset, [-total / 2, -total / 2 + 0.6, 0, total / 2 - 0.6, total / 2], [0, 1, 1, 1, 0]);
+  const half = Math.max(total / 2, 1);
+  const inner = Math.max(0.01, half - 0.6);
+  const opacity = useTransform(
+    offset,
+    [-half, -inner, 0, inner, half],
+    total <= 1 ? [1, 1, 1, 1, 1] : [0, 1, 1, 1, 0]
+  );
   const zIndex = useTransform(offset, (o) => Math.round(100 - Math.abs(o) * 10));
   const contentOpacity = useTransform(offset, [-0.5, 0, 0.5], [0, 1, 0]);
   const dim = useTransform(offset, [-2, -0.5, 0, 0.5, 2], [0.55, 0.2, 0, 0.2, 0.55]);
 
   return (
     <motion.div
-      style={{ x, rotate, y, scale, opacity, zIndex, position:"absolute", pointerEvents:"none" }}
+      style={{ x, rotate, y, scale, opacity, zIndex, position:"absolute", pointerEvents:"none", willChange:"transform, opacity", backfaceVisibility:"hidden" }}
       className="w-40 h-52 sm:w-52 sm:h-64 lg:w-56 lg:h-72"
     >
-      <div style={{
+      <div className="zae-mobile-flat" style={{
         position:"relative", width:"100%", height:"100%", borderRadius:24, overflow:"hidden",
         border:"1px solid rgba(255,255,255,0.16)", background:"rgba(255,255,255,0.06)",
         backdropFilter:"blur(20px) saturate(180%)", WebkitBackdropFilter:"blur(20px) saturate(180%)",
@@ -1588,6 +1857,8 @@ function ToolCard({ tool, index, total, progress, config }) {
 function ToolsCarousel({ tools }) {
   const scrollProgress = useMotionValue(0);
   const startProgress = useRef(0);
+  const targetRef = useRef(0);
+  const animRef = useRef(null);
   const dragDistanceRef = useRef(0);
   const [windowWidth, setWindowWidth] = useState(typeof window !== "undefined" ? window.innerWidth : 1024);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -1597,25 +1868,42 @@ function ToolsCarousel({ tools }) {
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
-    window.addEventListener("resize", handleResize);
+    window.addEventListener("resize", handleResize, { passive: true });
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   useEffect(() => {
+    animRef.current?.stop();
+    targetRef.current = 0;
     scrollProgress.set(0);
     setActiveIndex(0);
-  }, [total]);
+  }, [total, scrollProgress]);
 
   useEffect(() => {
+    return () => animRef.current?.stop();
+  }, []);
+
+  useEffect(() => {
+    if (total === 0) return;
     return scrollProgress.on("change", (v) => {
       const raw = Math.round(v);
       setActiveIndex(((raw % total) + total) % total);
     });
   }, [scrollProgress, total]);
 
+  const animateTo = (nextTarget) => {
+    targetRef.current = nextTarget;
+    animRef.current?.stop();
+    animRef.current = animate(scrollProgress, nextTarget, {
+      type: "spring",
+      stiffness: 200,
+      damping: 30,
+      mass: 1,
+    });
+  };
+
   const goTo = (step) => {
-    const target = Math.round(scrollProgress.get()) + step;
-    animate(scrollProgress, target, { type:"spring", stiffness:200, damping:30, mass:1 });
+    animateTo(targetRef.current + step);
   };
 
   const openActive = () => {
@@ -1626,6 +1914,7 @@ function ToolsCarousel({ tools }) {
   };
 
   const handlePointerDown = () => {
+    animRef.current?.stop();
     // Reset di SETIAP interaksi (tap maupun drag), bukan cuma pas drag beneran
     // mulai. Kalau cuma di-reset di onDragStart, tap tanpa gerakan gak pernah
     // reset ref-nya -> nilai lama dari drag sebelumnya "nyangkut" -> tap
@@ -1634,13 +1923,16 @@ function ToolsCarousel({ tools }) {
   };
 
   const handleDragStart = () => {
+    animRef.current?.stop();
     startProgress.current = scrollProgress.get();
   };
 
   const handleDrag = (_, info) => {
     dragDistanceRef.current += Math.abs(info.delta.x);
     const delta = -info.delta.x / config.sensitivity;
-    scrollProgress.set(scrollProgress.get() + delta);
+    const next = scrollProgress.get() + delta;
+    targetRef.current = next;
+    scrollProgress.set(next);
   };
 
   const handleDragEnd = (_, info) => {
@@ -1649,7 +1941,7 @@ function ToolsCarousel({ tools }) {
     let totalShift = Math.round(distanceShift + velocityShift);
     totalShift = Math.max(-3, Math.min(3, totalShift));
     const target = Math.round(startProgress.current) + totalShift;
-    animate(scrollProgress, target, { type:"spring", stiffness:200, damping:30, mass:1 });
+    animateTo(target);
   };
 
   if (total === 0) return null;
@@ -1660,7 +1952,7 @@ function ToolsCarousel({ tools }) {
         <motion.div
           drag="x"
           dragConstraints={{ left:0, right:0 }}
-          dragElastic={0.08}
+          dragElastic={0}
           onPointerDown={handlePointerDown}
           onDragStart={handleDragStart}
           onDrag={handleDrag}
@@ -1707,12 +1999,12 @@ function ToolsSection() {
 
   const wheelItems = filtered.map(t => ({
     title: t.name,
-    image: t.image,
+    icon: t.icon,
     href: t.href,
   }));
 
   return (
-    <section id="tools" style={{ position:"relative",background:"#000",color:"#fff",padding:"clamp(64px, 8vw, 96px) clamp(16px, 5vw, 56px)",overflow:"hidden" }}>
+    <section id="tools" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"clamp(64px, 8vw, 96px) clamp(16px, 5vw, 56px)",overflow:"hidden" }}>
       <div style={{ position:"absolute",top:"4%",left:"-4%",opacity:0.6 }}>
         <ScrollSpin size={200} accent="#ffffff" dim={0.7} reverse variant="triangle" />
       </div>
@@ -1781,7 +2073,7 @@ function ToolsSection() {
           viewMode === "wheel" ? (
             <div
               key={`${query}-${filtered.length}`}
-              className="relative w-full h-[480px] sm:h-[560px] lg:h-[620px] rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-md overflow-hidden mt-6 shadow-2xl"
+              className="relative w-full h-[480px] sm:h-[560px] lg:h-[620px] rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-md max-md:backdrop-blur-none overflow-hidden mt-6 shadow-2xl"
             >
               <Suspense fallback={
                 <div className="w-full h-full flex items-center justify-center text-white/40 text-xs font-mono">
@@ -2230,7 +2522,7 @@ void oled_message(String msg) {
     title: "Earthquake Detection Using ESP32",
     desc: "Create a smart IoT earthquake detector with ESP32 that monitors seismic vibrations and sends real-time alerts.",
     pill: "Get Code",
-    image: "Earthquake.png",
+    image: "/Earthquake.png",
     code: `//code by ZaeLabs
 
 #include <Adafruit_MPU6050.h>
@@ -2333,13 +2625,23 @@ void beeb(){
 function BottomSheetModal({ open, onClose, children }) {
   const [mounted, setMounted] = useState(open);
   const [visible, setVisible] = useState(false);
+  const wasOpenRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (open) {
+      wasOpenRef.current = true;
       setMounted(true);
       requestAnimationFrame(() => requestAnimationFrame(() => setVisible(true)));
       document.body.style.overflow = "hidden";
-    } else {
+      const onKey = (e) => {
+        if (e.key === "Escape") onCloseRef.current?.();
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
       setVisible(false);
       document.body.style.overflow = "";
       const t = setTimeout(() => setMounted(false), 400);
@@ -2347,7 +2649,11 @@ function BottomSheetModal({ open, onClose, children }) {
     }
   }, [open]);
 
-  useEffect(() => () => { document.body.style.overflow = ""; }, []);
+  useEffect(() => () => {
+    if (wasOpenRef.current) {
+      document.body.style.overflow = "";
+    }
+  }, []);
 
   if (!mounted) return null;
 
@@ -2446,7 +2752,7 @@ function WokwiCard({ Icon, title, desc, pill, image, code }) {
 
 function PromptsSection() {
   return (
-    <section id="prompts" style={{ position:"relative",background:"#050505",color:"#fff",padding:"96px 56px",overflow:"hidden" }}>
+    <section id="prompts" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}>
       <div style={{ position:"absolute",bottom:"-8%",right:"-4%",opacity:0.7 }}>
         <ScrollSpin size={240} reverse variant="orbit" />
       </div>
@@ -2988,7 +3294,7 @@ function PromptLibraryCard({ Icon, title, desc, pill, prompt }) {
 
 function PromptLibrarySection() {
   return (
-    <section id="prompt-library" style={{ position:"relative",background:"#000",color:"#fff",padding:"96px 56px",overflow:"hidden" }}>
+    <section id="prompt-library" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}>
       <div style={{ position:"absolute",top:"8%",left:"-5%",opacity:0.7 }}>
         <ScrollSpin size={220} variant="grid" />
       </div>
@@ -3015,7 +3321,7 @@ const WORKFLOW_STEPS = [
 
 function WorkflowSection() {
   return (
-    <section id="workflow" style={{ position:"relative",background:"#000",color:"#fff",padding:"96px 56px",overflow:"hidden" }}>
+    <section id="workflow" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}>
       <div style={{ position:"absolute",bottom:"-6%",left:"-4%",opacity:0.85 }}>
         <ScrollSpin size={260} reverse variant="diamond" />
       </div>
@@ -3032,7 +3338,7 @@ function WorkflowSection() {
             Explore Workflow <ArrowRight size={16}/>
           </a>
         </div>
-        <div style={{ borderRadius:32,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",padding:"20px 24px" }}>
+        <div className="zae-mobile-flat" style={{ borderRadius:32,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",padding:"20px 24px" }}>
           {WORKFLOW_STEPS.map(({ n, title, desc }, i) => (
             <div key={n} style={{ display:"flex",gap:16,padding:"16px 0",borderBottom:i<4?"1px solid rgba(255,255,255,0.10)":"none" }}>
               <div style={{ width:36,height:36,borderRadius:"50%",background:"#fff",color:"#000",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:600,flexShrink:0 }}>{n}</div>
@@ -3104,6 +3410,14 @@ function ZaeAIWidget() {
   const [micSupported, setMicSupported] = useState(true);
   const recognitionRef = useRef(null);
   const logRef = useRef(null);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const voiceOnRef = useRef(voiceOn);
+  voiceOnRef.current = voiceOn;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const speechIdRef = useRef(0);
+  const handleSendRef = useRef(null);
 
   useEffect(() => {
     const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -3114,13 +3428,15 @@ function ZaeAIWidget() {
     rec.maxAlternatives = 1;
     rec.onresult = (e) => {
       const text = e.results?.[0]?.[0]?.transcript || "";
-      if (text) handleSend(text);
+      if (text) handleSendRef.current?.(text);
     };
     rec.onerror = () => setState("idle");
     rec.onend = () => setState((s) => (s === "listening" ? "idle" : s));
     recognitionRef.current = rec;
-    return () => { try { rec.stop(); } catch (_) {} };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      try { rec.stop(); } catch (_) {}
+      window.speechSynthesis?.cancel();
+    };
   }, []);
 
   useEffect(() => {
@@ -3128,22 +3444,23 @@ function ZaeAIWidget() {
   }, [messages]);
 
   const speak = (text) => {
-    if (!voiceOn || typeof window === "undefined" || !window.speechSynthesis) { setState("idle"); return; }
+    if (!voiceOnRef.current || typeof window === "undefined" || !window.speechSynthesis) { setState("idle"); return; }
+    const id = ++speechIdRef.current;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = ZAE_LANG;
     const idVoice = window.speechSynthesis.getVoices().find(v => v.lang?.toLowerCase().startsWith("id"));
     if (idVoice) utter.voice = idVoice;
-    utter.onstart = () => setState("speaking");
-    utter.onend = () => setState("idle");
-    utter.onerror = () => setState("idle");
+    utter.onstart = () => { if (speechIdRef.current === id) setState("speaking"); };
+    utter.onend = () => { if (speechIdRef.current === id) setState("idle"); };
+    utter.onerror = () => { if (speechIdRef.current === id) setState("idle"); };
     window.speechSynthesis.speak(utter);
   };
 
   const handleSend = async (raw) => {
     const clean = (raw ?? "").trim();
-    if (!clean) return;
-    const historyForContext = messages.filter((m) => m.role === "user" || m.role === "assistant");
+    if (!clean || stateRef.current === "thinking") return;
+    const historyForContext = messagesRef.current.filter((m) => m.role === "user" || m.role === "assistant");
     setMessages((m) => [...m, { role:"user", text:clean }]);
     setInput("");
     setState("thinking");
@@ -3151,6 +3468,7 @@ function ZaeAIWidget() {
     setMessages((m) => [...m, { role:"assistant", text:reply }]);
     speak(reply);
   };
+  handleSendRef.current = handleSend;
 
   const toggleMic = () => {
     if (!micSupported) return;
@@ -3252,9 +3570,9 @@ function CTASection() {
   const [aiMode, setAiMode] = useState("orb"); // "orb" | "chat"
 
   return (
-    <section id="contact" style={{ background:"#000",color:"#fff",padding:"80px clamp(16px,6vw,56px)",boxSizing:"border-box" }}>
+    <section id="contact" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"80px clamp(16px,6vw,56px)",boxSizing:"border-box" }}>
       <div style={{ maxWidth:960,margin:"0 auto" }}>
-        <div style={{ position:"relative",overflow:"hidden",borderRadius:40,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(255,255,255,0.05)",padding:"clamp(28px,7vw,56px) clamp(16px,5vw,56px)",boxSizing:"border-box",textAlign:"center",backdropFilter:"blur(12px)" }}>
+        <div className="zae-mobile-flat" style={{ position:"relative",overflow:"hidden",borderRadius:40,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(255,255,255,0.05)",padding:"clamp(28px,7vw,56px) clamp(16px,5vw,56px)",boxSizing:"border-box",textAlign:"center",backdropFilter:"blur(12px)" }}>
           <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:600,height:300,background:"radial-gradient(ellipse,rgba(232,112,42,0.18) 0%,transparent 70%)",pointerEvents:"none" }} />
           <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",opacity:0.35 }}>
             <ScrollSpin size={320} accent="#ffffff" dim={0.5} variant="arc" />
@@ -3364,7 +3682,7 @@ function Footer() {
   const socials = SOCIAL_LINKS;
 
   return (
-    <footer style={{ background:"#000",color:"#fff",padding:"56px 56px 48px",borderTop:"1px solid rgba(255,255,255,0.10)" }}>
+    <footer style={{ position:"relative",background:"transparent",color:"#fff",padding:"56px clamp(20px, 5vw, 56px) 48px",borderTop:"1px solid rgba(255,255,255,0.08)" }}>
       <div style={{ maxWidth:1152,margin:"0 auto" }}>
         <div style={{ display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:40,marginBottom:40 }}>
           {/* Left brand */}
@@ -3920,31 +4238,43 @@ function LoaderIllustration({ size = 132 }) {
 function IntroLoader({ onDone }) {
   const [phase, setPhase] = useState("blank"); // blank -> in -> hold -> exit
   const [progress, setProgress] = useState(0);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
     const t1 = setTimeout(() => setPhase("in"), 300);
     const t2 = setTimeout(() => setPhase("hold"), 3100);
-    const t3 = setTimeout(() => setPhase("exit"), 3600);
-    const t4 = setTimeout(() => onDone(), 4500);
+    const t3 = setTimeout(() => {
+      setPhase("exit");
+      document.body.style.overflow = "";
+      requestAnimationFrame(() => ScrollTrigger.refresh());
+    }, 3600);
+    const t4 = setTimeout(() => {
+      document.body.style.overflow = "";
+      onDoneRef.current?.();
+    }, 4500);
 
     let raf;
-    const start = Date.now();
     const duration = 2800;
-    const tick = () => {
-      const elapsed = Date.now() - start;
-      const pct = Math.min(100, Math.round((elapsed / duration) * 100));
-      setProgress(pct);
-      if (pct < 100) raf = requestAnimationFrame(tick);
-    };
-    const progressStart = setTimeout(() => { raf = requestAnimationFrame(tick); }, 300);
+    const progressStart = setTimeout(() => {
+      const start = performance.now();
+      const tick = (now) => {
+        const elapsed = now - start;
+        const pct = Math.min(100, Math.round((elapsed / duration) * 100));
+        setProgress(pct);
+        if (pct < 100) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }, 300);
 
     return () => {
+      document.body.style.overflow = "";
       clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(t4);
       clearTimeout(progressStart);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [onDone]);
+  }, []);
 
   return (
     <div style={{
@@ -3954,6 +4284,7 @@ function IntroLoader({ onDone }) {
       opacity: phase === "exit" ? 0 : 1,
       transform: phase === "exit" ? "scale(1.045)" : "scale(1)",
       filter: phase === "exit" ? "blur(8px)" : "blur(0px)",
+      willChange: "opacity, transform",
       transition:"opacity 0.9s cubic-bezier(0.16,1,0.3,1), transform 0.9s cubic-bezier(0.16,1,0.3,1), filter 0.9s ease",
       pointerEvents: phase === "exit" ? "none" : "auto",
     }}>
@@ -4011,14 +4342,194 @@ function IntroLoader({ onDone }) {
 export default function App() {
   const [unlocked, setUnlocked] = useState(true);
   const [introDone, setIntroDone] = useState(false);
+  const pageRef = useRef(null);
+  const navStateRef = useRef({ raf: 0, timer: 0, token: 0, cancelListeners: null });
+
+  useEffect(() => {
+    if (introDone) {
+      requestAnimationFrame(() => ScrollTrigger.refresh());
+    }
+  }, [introDone]);
+
+  useEffect(() => {
+    const stopActiveNav = () => {
+      const s = navStateRef.current;
+      s.token += 1;
+      if (s.raf) {
+        cancelAnimationFrame(s.raf);
+        s.raf = 0;
+      }
+      if (s.timer) {
+        clearTimeout(s.timer);
+        s.timer = 0;
+      }
+      if (s.cancelListeners) {
+        s.cancelListeners();
+        s.cancelListeners = null;
+      }
+      if (pageRef.current) {
+        pageRef.current.style.transition = "";
+        pageRef.current.style.opacity = "1";
+      }
+      if (window.__zaeNavScrolling) {
+        window.__zaeNavScrolling = false;
+        window.dispatchEvent(new Event("zae-nav-scroll-end"));
+      }
+    };
+
+    const getTargetEl = (id) => {
+      if (id === "hero") return null;
+      const el = document.getElementById(id);
+      if (!el) return null;
+      return el.parentElement?.classList?.contains("pin-spacer") ? el.parentElement : el;
+    };
+
+    const getTargetTop = (id) => {
+      if (id === "hero") return 0;
+      const target = getTargetEl(id);
+      if (!target) return null;
+      return Math.max(0, target.getBoundingClientRect().top + window.scrollY);
+    };
+
+    const crossesPinnedOrSticky = (startY, endY) => {
+      const minY = Math.min(startY, endY);
+      const maxY = Math.max(startY, endY);
+      const vh = window.innerHeight || 800;
+
+      const expTarget = getTargetEl("experience");
+      if (expTarget) {
+        const top = expTarget.getBoundingClientRect().top + window.scrollY;
+        if (minY + 40 < top && maxY > top + vh * 0.6) return true;
+      }
+      const galEl = document.getElementById("gallery");
+      if (galEl) {
+        const top = galEl.getBoundingClientRect().top + window.scrollY;
+        if (minY + 40 < top && maxY > top + vh * 0.6) return true;
+      }
+      return false;
+    };
+
+    const navigateTo = (id) => {
+      const targetTop = getTargetTop(id);
+      if (targetTop === null) return;
+
+      stopActiveNav();
+      window.dispatchEvent(new CustomEvent("zae-nav-active", { detail: { id } }));
+      const s = navStateRef.current;
+      const myToken = s.token;
+      const startY = window.scrollY;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+      if (reduced || Math.abs(targetTop - startY) < 4) {
+        window.scrollTo({ top: targetTop, behavior: "instant" });
+        return;
+      }
+
+      window.__zaeNavScrolling = true;
+
+      if (crossesPinnedOrSticky(startY, targetTop) && pageRef.current) {
+        const wrap = pageRef.current;
+        wrap.style.transition = "opacity 160ms cubic-bezier(0.4, 0, 1, 1)";
+        wrap.style.opacity = "0";
+
+        s.timer = window.setTimeout(() => {
+          if (s.token !== myToken) return;
+          const jumpTop = getTargetTop(id);
+          if (jumpTop !== null) {
+            window.scrollTo({ top: jumpTop, behavior: "instant" });
+          }
+          ScrollTrigger.refresh();
+          const finalTop = getTargetTop(id);
+          if (finalTop !== null) {
+            window.scrollTo({ top: finalTop, behavior: "instant" });
+          }
+          requestAnimationFrame(() => {
+            if (s.token !== myToken || !pageRef.current) return;
+            pageRef.current.style.transition = "opacity 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+            pageRef.current.style.opacity = "1";
+            s.timer = window.setTimeout(() => {
+              if (s.token !== myToken) return;
+              if (pageRef.current) pageRef.current.style.transition = "";
+              window.__zaeNavScrolling = false;
+              window.dispatchEvent(new Event("zae-nav-scroll-end"));
+            }, 290);
+          });
+        }, 165);
+        return;
+      }
+
+      // Direct rAF ease-in-out scroll for smooth nearby transitions
+      const dist = Math.abs(targetTop - startY);
+      const duration = Math.min(760, Math.max(380, 320 + dist * 0.24));
+      const startTime = performance.now();
+      const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+      const onUserInterrupt = () => stopActiveNav();
+      window.addEventListener("wheel", onUserInterrupt, { passive: true, once: true });
+      window.addEventListener("touchstart", onUserInterrupt, { passive: true, once: true });
+      s.cancelListeners = () => {
+        window.removeEventListener("wheel", onUserInterrupt);
+        window.removeEventListener("touchstart", onUserInterrupt);
+      };
+
+      const step = (now) => {
+        if (s.token !== myToken) return;
+        const t = Math.min(1, (now - startTime) / duration);
+        const liveTop = getTargetTop(id) ?? targetTop;
+        const curY = startY + (liveTop - startY) * easeInOutCubic(t);
+        window.scrollTo({ top: curY, behavior: "instant" });
+        if (t < 1) {
+          s.raf = requestAnimationFrame(step);
+        } else {
+          s.raf = 0;
+          if (s.cancelListeners) {
+            s.cancelListeners();
+            s.cancelListeners = null;
+          }
+          window.__zaeNavScrolling = false;
+          window.dispatchEvent(new Event("zae-nav-scroll-end"));
+        }
+      };
+
+      s.raf = requestAnimationFrame(step);
+    };
+
+    const onAnchorClick = (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const anchor = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null;
+      if (!anchor) return;
+      const href = anchor.getAttribute("href");
+      if (!href || href === "#") return;
+      const id = href.slice(1);
+      if (id !== "hero" && !document.getElementById(id)) return;
+      e.preventDefault();
+      navigateTo(id);
+    };
+
+    const onCustomNavigate = (e) => {
+      const id = e?.detail?.id;
+      if (!id) return;
+      if (id !== "hero" && !document.getElementById(id)) return;
+      e.preventDefault();
+      navigateTo(id);
+    };
+
+    document.addEventListener("click", onAnchorClick);
+    window.addEventListener("zae-navigate", onCustomNavigate);
+    return () => {
+      stopActiveNav();
+      document.removeEventListener("click", onAnchorClick);
+      window.removeEventListener("zae-navigate", onCustomNavigate);
+    };
+  }, []);
 
   return (
     <>
       <style>{GLOBAL_CSS}</style>
-      <LiquidGlassFilter />
       {!introDone && <IntroLoader onDone={() => setIntroDone(true)} />}
-      <div style={{ minHeight:"100vh",background:"#000",letterSpacing:"-0.02em",fontFamily:"'Inter',sans-serif" }}>
-        <Nav unlocked={unlocked} />
+      <AmbientBackdrop />
+      <Nav unlocked={unlocked} />
+      <div ref={pageRef} style={{ position:"relative",zIndex:1,minHeight:"100vh",background:"transparent",letterSpacing:"-0.02em",fontFamily:"'Inter',sans-serif" }}>
         <HeroSection unlocked={unlocked} setUnlocked={setUnlocked} />
         <PortfolioHero />
         <AboutSection />
@@ -4031,8 +4542,8 @@ export default function App() {
         <WorkflowSection />
         <CTASection />
         <Footer />
-        <IPhoneNavBar />
       </div>
+      <IPhoneNavBar />
     </>
   );
 }

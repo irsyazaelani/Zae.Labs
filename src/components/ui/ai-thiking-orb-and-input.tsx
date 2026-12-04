@@ -1753,8 +1753,6 @@ export default function MorphOrb(props: MorphOrbProps) {
 
     window.addEventListener("resize", onResize);
 
-    inputRef.current?.focus({ preventScroll: true });
-
 
 
     return () => {
