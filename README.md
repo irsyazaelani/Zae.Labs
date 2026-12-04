@@ -4,69 +4,51 @@ Personal portfolio & brand landing page for **Zae Labs** (Irsya Zaelani) — AI 
 
 ## Stack
 
-- **React 18** + **TypeScript**
-- **Vite** — build tool
-- **Tailwind CSS** — styling
-- **lucide-react** — icons
+- **React 18** + **Vite 5** + **TypeScript**
+- **Tailwind CSS** + **Framer Motion** + **GSAP ScrollTrigger**
+- **lucide-react** & **react-icons**
+- **Vercel Serverless Functions** (`/api/zae-chat`, `/api/zae-tts`)
 
-## Features
-
-- Cinematic full-screen hero with cursor-following spotlight reveal (canvas mask)
-- Ken Burns zoom animation on hero background
-- Smooth entrance animations (blur-fade-up)
-- Fixed glassmorphism navigation
-- Portfolio hero with typewriter effect
-- Experience & certifications with dropdown links
-- Searchable tools collection
-- Responsive from mobile to desktop
-- Premium dark aesthetic throughout
-
-## Getting Started
+## Development
 
 ```bash
 # Install dependencies
-npm install
+npm ci
 
 # Start dev server
 npm run dev
 
-# Build for production
+# Type-check & build for production
+npm run typecheck
 npm run build
 
 # Preview production build
 npm run preview
 ```
 
+## Deploy to Vercel (Recommended)
+
+1. Push folder ini ke GitHub (atau jalankan `npx vercel --prod` dari folder ini).
+2. Di **Vercel → Project Settings → Environment Variables**, tambahkan:
+   - `GEMINI_API_KEY` = API key dari [Google AI Studio](https://aistudio.google.com/apikey) (lihat `env.example`).
+3. Framework preset otomatis terbaca sebagai **Vite** via `vercel.json`, output di `dist`, dan `/api/*` otomatis aktif sebagai serverless function.
+
 ## Project Structure
 
-```
-zaelabs/
-├── public/
-│   └── favicon.svg
+```text
+├── api/
+│   ├── zae-chat.js          # Gemini AI chat serverless endpoint
+│   └── zae-tts.js           # Neural Indonesian TTS serverless endpoint
+├── public/                  # Static images & favicon.svg
 ├── src/
-│   ├── App.tsx        # All sections + components
-│   ├── index.css      # Fonts, Tailwind, hero animations
-│   └── main.tsx       # React entry point
+│   ├── App.jsx              # Main sections, navigation, tools & modals
+│   ├── index.css            # Fonts, Tailwind CSS, animations
+│   ├── main.jsx             # React entry point
+│   └── components/ui/       # 3D Drum, Contribution Skyline, Timeline, Dock, Orb
 ├── index.html
 ├── package.json
 ├── tailwind.config.js
-├── vite.config.ts
-└── tsconfig.json
+├── tsconfig.json
+├── vercel.json
+└── vite.config.js
 ```
-
-## Sections
-
-1. **Hero** — Full-screen cinematic with spotlight reveal
-2. **Portfolio** — Irsya Zaelani intro with typewriter effect
-3. **About** — Zae Labs brand intro + stats
-4. **Experience** — Organizations & communities
-5. **Certifications** — Google, IBM, Ruang Guru with links
-6. **Tools** — Searchable tools collection
-7. **Prompts** — Featured prompt categories
-8. **Workflow** — AI agent execution pipeline
-9. **CTA** — Final call to action
-10. **Footer** — Links and copyright
-
----
-
-Made by [Zae Labs](https://www.instagram.com/irsyazaelani/)
