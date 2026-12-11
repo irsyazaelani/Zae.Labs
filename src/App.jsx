@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, useId, lazy, Suspense } from "react";
 import { motion, useScroll, useTransform, useSpring, useMotionValue, animate } from "framer-motion";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -7,16 +7,20 @@ if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
   ScrollTrigger.config({ ignoreMobileResize: true });
 }
-import { Code2, Bot, Video, Zap, Menu, ArrowRight, X, Search, ChevronDown, ChevronUp, ExternalLink, Award, BookOpen, Wrench, GraduationCap, Copy, Check, Cpu, Mic, MicOff, Send, Trash2, Volume2, VolumeX, Sparkles, Terminal, Activity, Server } from "lucide-react";
-import { FaDatabase, FaGithub, FaMicroscope, FaRobot, FaCheckCircle, FaSpotify, FaDiscord, FaInstagram, FaTiktok, FaBook, FaGraduationCap, FaTrophy, FaScroll, FaLinkedin, FaTwitter, FaEnvelope } from "react-icons/fa";
+import { Code2, Bot, Video, Zap, ArrowRight, Search, ChevronDown, ExternalLink, BookOpen, Wrench, GraduationCap, Copy, Check, Cpu, Sparkles, Terminal, Activity, Server } from "lucide-react";
+import { FaDatabase, FaGithub, FaMicroscope, FaRobot, FaCheckCircle, FaSpotify, FaDiscord, FaInstagram, FaTiktok, FaYoutube, FaFacebook, FaBook, FaLinkedin, FaTwitter, FaEnvelope } from "react-icons/fa";
 
 // Lazy-load heavy 3D / canvas widgets to eliminate main-thread parse lag on low-end mobile devices
-const ContributionSkyline = lazy(() => import("./components/ui/contribution-skyline"));
 const WorksWheel = lazy(() => import("./components/ui/works-wheel"));
 const GlyphPortal = lazy(() => import("./components/ui/glyph-portal"));
 const Timeline = lazy(() => import("./components/ui/timeline"));
-import { IPhoneNavBar } from "./components/ui/iphone-nav-bar";
-import MorphOrb from "./components/ui/ai-thiking-orb-and-input";
+const GlassFolder = lazy(() => import("./components/ui/glass-folder-cards"));
+const ChatView = lazy(() => import("./components/chat/chat-view"));
+const BuildsPromptsShowcase = lazy(() => import("./components/ui/builds-prompts-showcase"));
+import { LIQUID_GLASS_NAVBAR_PROMPT } from "./data/liquid-glass-navbar-prompt";
+import { LiquidNavbar, NimbusIcons } from "./components/ui/liquid-glass-navbar";
+import GalaxyBackdrop from "./components/ui/galaxy-backdrop";
+import PrismCometPreloader from "./components/ui/prism-comet-preloader";
 
 // ─── Asset URLs ───────────────────────────────────────────────────────────────
 const BG_IMAGE_1 =
@@ -246,22 +250,74 @@ const GLOBAL_CSS = `
     .photo-reveal, .portfolio-info-card { animation: none; opacity: 1; }
   }
 
-  .cert-dropdown-content {
-    max-height: 0; overflow: hidden; opacity: 0;
-    transition: max-height 0.4s ease, opacity 0.3s ease;
+  .cert-folder-grid {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: center;
+    align-items: end;
+    gap: 56px 36px;
   }
-  .cert-dropdown-content.open { max-height: 400px; opacity: 1; }
+  @media (max-width: 1120px) {
+    .cert-folder-grid {
+      grid-template-columns: repeat(2, auto);
+      gap: 72px 32px;
+    }
+  }
+  @media (max-width: 720px) {
+    .cert-folder-grid {
+      grid-template-columns: auto;
+      gap: 68px;
+    }
+  }
+  .tools-bento-layout {
+    display: grid;
+    grid-template-columns: minmax(300px, 370px) minmax(0, 1fr);
+    gap: 28px;
+    align-items: stretch;
+  }
+  .tools-header-block {
+    text-align: left;
+  }
+  .tools-control-card {
+    border-radius: 28px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.04);
+    padding: clamp(24px, 3vw, 34px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 28px;
+  }
+  .tools-stage-panel {
+    position: relative;
+    min-width: 0;
+    border-radius: 28px;
+    border: 1px solid rgba(255,255,255,0.10);
+    background: rgba(255,255,255,0.02);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  @media (max-width: 1024px) {
+    .tools-bento-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+    .tools-header-block {
+      text-align: center;
+    }
+    .tools-header-block p {
+      margin-left: auto;
+      margin-right: auto;
+    }
+  }
 
   .exp-dropdown-content {
     max-height: 0; overflow: hidden; opacity: 0;
     transition: max-height 0.45s ease, opacity 0.35s ease;
   }
   .exp-dropdown-content.open { max-height: 900px; opacity: 1; }
-
-  .cert-link { text-decoration:none; display:flex; align-items:center; gap:10px; padding:11px 16px;
-    border-radius:12px; font-size:13px; color:rgba(255,255,255,0.75); background:rgba(0,0,0,0.3);
-    border:1px solid rgba(255,255,255,0.06); transition:all 0.2s; }
-  .cert-link:hover { background:#fff; color:#000; border-color:#fff; transform:translateX(4px); }
 
   .nav-link-item { text-decoration:none; }
   .footer-link-item { text-decoration:none; }
@@ -274,29 +330,6 @@ const GLOBAL_CSS = `
   @media (min-width: 641px) and (max-width: 1024px) {
     .scroll-deco { transform: scale(0.75); }
   }
-
-  /* Intro loader illustration — Uiverse.io by vajion_7943 */
-  @keyframes loaderFloatBounce {
-    0%, 100% { transform: translateY(0); }
-    50%      { transform: translateY(-20px); }
-  }
-  @keyframes loaderStrobe {
-    0%, 50%, 100% { fill: #17e300; }
-    25%, 75%      { fill: #17e300b4; }
-  }
-  @keyframes loaderStrobeV2 {
-    0%, 50%, 100% { fill: rgb(255,95,74); }
-    25%, 75%      { fill: rgb(255,208,1); }
-  }
-  @keyframes loaderGradientShift {
-    0%   { stop-color: #19180f; }
-    50%  { stop-color: #ffdd00; }
-    100% { stop-color: #e71a1a; }
-  }
-  .loader-float { animation: loaderFloatBounce 4s infinite ease-in-out; }
-  .loader-strobe { animation: loaderFloatBounce 4s infinite ease-in-out, loaderStrobe 0.8s infinite; }
-  .loader-strobe-v2 { animation: loaderFloatBounce 4s infinite ease-in-out, loaderStrobeV2 0.8s infinite; }
-  #loader-paint13 stop { animation: loaderGradientShift 4s infinite alternate; }
 
   /* ─── Atmospheric Studio Backdrop & Section Framing ─── */
   body { background: #06060a; }
@@ -402,13 +435,30 @@ function AmbientBackdrop() {
 }
 
 // ─── Logo ─────────────────────────────────────────────────────────────────────
-function LogoIcon({ size = 26, fill = "#fff" }) {
+function LogoIcon({ size = 26, fill = "#fff", glow = false }) {
+  const gradId = "zae-prism-" + useId().replace(/:/g, "");
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none">
-      <circle cx="24" cy="24" r="20.5" stroke={fill} strokeWidth="2.2" opacity="0.95" />
-      <circle cx="24" cy="24" r="20.5" stroke={fill} strokeWidth="2.2" strokeDasharray="5 9" opacity="0.35" transform="rotate(52 24 24)" />
-      <circle cx="24" cy="24" r="4" fill={fill} />
-      <circle cx="24" cy="4.2" r="3.1" fill={fill} />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      fill="none"
+      aria-hidden="true"
+      style={glow ? { filter: "drop-shadow(0 0 10px rgba(255, 106, 26, 0.55))" } : undefined}
+    >
+      <defs>
+        <linearGradient id={gradId} x1="40" y1="10" x2="8" y2="38" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffb02e" />
+          <stop offset="52%" stopColor="#e8702a" />
+          <stop offset="100%" stopColor="#ff6a1a" />
+        </linearGradient>
+      </defs>
+      {/* Top chamfered prism blade */}
+      <path d="M12 10H29L23 17H8L12 10Z" fill={fill} opacity="0.96" />
+      {/* Kinetic diagonal ember spine */}
+      <path d="M32 10H40L16 38H8L32 10Z" fill={`url(#${gradId})`} />
+      {/* Bottom chamfered prism blade */}
+      <path d="M25 31H40L36 38H19L25 31Z" fill={fill} opacity="0.96" />
     </svg>
   );
 }
@@ -531,18 +581,29 @@ function RevealLayer({ image, revealRef }) {
 
 // ─── Navigation ───────────────────────────────────────────────────────────────
 const NAV_LINKS = [
-  { label: "Zae Labs",   href: "#hero" },
-  { label: "About",      href: "#about" },
-  { label: "Portfolio",  href: "#portfolio" },
-  { label: "Experience", href: "#experience" },
-  { label: "Tools",      href: "#tools" },
-  { label: "Prompts",    href: "#prompts" },
+  { label: "Home",       href: "#hero",       icon: NimbusIcons.home,  fx: "glow" },
+  { label: "About",      href: "#portfolio",  icon: NimbusIcons.user,  fx: "wave" },
+  { label: "Experience", href: "#experience", icon: NimbusIcons.globe, fx: "spin" },
+  { label: "Tools",      href: "#tools",      icon: NimbusIcons.drop,  fx: "drop" },
+  { label: "Prompts",    href: "#prompts",    icon: NimbusIcons.plane, fx: "plane" },
 ];
 
 function Nav({ unlocked }) {
-  const [active, setActive] = useState("Zae Labs");
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [active, setActive] = useState("Home");
   const [scrolled, setScrolled] = useState(false);
+  const [isCompact, setIsCompact] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 960 : false
+  );
+
+  useEffect(() => {
+    const syncCompact = () => {
+      const next = window.innerWidth < 960;
+      setIsCompact((prev) => (prev === next ? prev : next));
+    };
+    syncCompact();
+    window.addEventListener("resize", syncCompact, { passive: true });
+    return () => window.removeEventListener("resize", syncCompact);
+  }, []);
 
   useEffect(() => {
     let rafId = 0;
@@ -552,7 +613,7 @@ function Nav({ unlocked }) {
       setScrolled((prev) => (prev === (y > 20) ? prev : y > 20));
       if (window.__zaeNavScrolling) return;
       if (y < 120) {
-        setActive((prev) => (prev === "Zae Labs" ? prev : "Zae Labs"));
+        setActive((prev) => (prev === "Home" ? prev : "Home"));
         return;
       }
       const probe = y + window.innerHeight * 0.35;
@@ -564,7 +625,7 @@ function Nav({ unlocked }) {
         return { label, top: target.getBoundingClientRect().top + y };
       }).filter(Boolean).sort((a, b) => a.top - b.top);
 
-      let current = "Zae Labs";
+      let current = "Home";
       for (const entry of entries) {
         if (probe >= entry.top) current = entry.label;
       }
@@ -592,104 +653,108 @@ function Nav({ unlocked }) {
     };
   }, []);
 
+  const activeIndex = Math.max(0, NAV_LINKS.findIndex((item) => item.label === active));
+
   return (
-    <nav className="zae-mobile-flat" style={{
-      position: "fixed",
-      top: 0,
-      left: 0,
-      right: 0,
-      zIndex: 100,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
-      padding: scrolled ? "12px 20px" : "16px 20px",
-      background: scrolled ? "rgba(5, 5, 5, 0.85)" : "transparent",
-      backdropFilter: scrolled ? "blur(18px) saturate(160%)" : "none",
-      WebkitBackdropFilter: scrolled ? "blur(18px) saturate(160%)" : "none",
-      transition: "padding 0.35s cubic-bezier(0.16,1,0.3,1), background 0.35s cubic-bezier(0.16,1,0.3,1), border-bottom 0.35s ease",
-      willChange: "padding, background",
-    }}>
-      {/* Logo */}
-      <a href="#hero" style={{ display:"flex",alignItems:"center",gap:10 }} onClick={() => setActive("Zae Labs")}>
-        <LogoIcon size={24} />
-        <span style={{ color:"#fff",fontSize:19,lineHeight:1,letterSpacing:"-0.02em",display:"flex",alignItems:"baseline",gap:4 }}>
-          <span style={{ fontWeight:700,fontFamily:"'Inter',sans-serif" }}>Zae</span>
-          <span className="font-playfair" style={{ fontSize:18,opacity:0.85 }}>Labs</span>
-        </span>
-      </a>
-
-      {/* Center pill — only shown after unlock, desktop */}
-      <div className="desktop-nav-pill" style={{
-        position:"absolute", left:"50%",
-        background:"rgba(255,255,255,0.18)", backdropFilter:"blur(12px)",
-        border:"1px solid rgba(255,255,255,0.28)", borderRadius:9999,
-        padding:"6px 6px", display:"flex", alignItems:"center", gap:2,
-        opacity: unlocked ? 1 : 0,
-        pointerEvents: unlocked ? "auto" : "none",
-        transition: "opacity 0.5s ease, transform 0.5s ease",
-        transform: unlocked
-          ? "translateX(-50%) translateY(0px)"
-          : "translateX(-50%) translateY(-12px)",
-      }}>
-        {NAV_LINKS.slice(1).map(({ label, href }) => (
-          <a key={label} href={href} onClick={() => setActive(label)}
-            style={{ fontSize:13,fontWeight:500,padding:"6px 14px",borderRadius:9999,transition:"all 0.2s",color:active===label?"#000":"rgba(255,255,255,0.8)",background:active===label?"#fff":"transparent" }}
-            onMouseEnter={e => { if(active!==label){ e.currentTarget.style.background="rgba(255,255,255,0.18)"; e.currentTarget.style.color="#fff"; }}}
-            onMouseLeave={e => { if(active!==label){ e.currentTarget.style.background="transparent"; e.currentTarget.style.color="rgba(255,255,255,0.8)"; }}}
-          >{label}</a>
-        ))}
-      </div>
-
-      {/* Follow — only shown after unlock, desktop */}
-      <a href="https://www.instagram.com/irsyazaelani/" target="_blank" rel="noopener noreferrer"
-        className="desktop-follow-btn"
+    <>
+      <nav
+        className="zae-top-nav"
         style={{
-          background:"#fff", color:"#111", fontSize:13, fontWeight:600,
-          padding:"10px 22px", borderRadius:9999, transition:"all 0.5s ease",
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 100,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: scrolled ? "12px 24px" : "16px 24px",
+          background: scrolled
+            ? "linear-gradient(180deg, rgba(5,5,9,0.72) 0%, rgba(5,5,9,0.22) 70%, rgba(5,5,9,0) 100%)"
+            : "transparent",
+          transition: "padding 0.35s cubic-bezier(0.16,1,0.3,1), background 0.35s cubic-bezier(0.16,1,0.3,1)",
+        }}
+      >
+        {/* Logo */}
+        <a href="#hero" style={{ display:"flex",alignItems:"center",gap:10,position:"relative",zIndex:2 }} onClick={() => setActive("Home")}>
+          <LogoIcon size={24} />
+          <span style={{ color:"#fff",fontSize:19,lineHeight:1,letterSpacing:"-0.02em",display:"flex",alignItems:"baseline",gap:4 }}>
+            <span style={{ fontWeight:700,fontFamily:"'Inter',sans-serif" }}>Zae</span>
+            <span className="font-playfair" style={{ fontSize:18,opacity:0.85 }}>Labs</span>
+          </span>
+        </a>
+
+        {/* Follow CTA — consistent on desktop & mobile */}
+        <a
+          href="https://www.instagram.com/irsyazaelani/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="zae-follow-btn"
+          style={{
+            position:"relative", zIndex:2,
+            background:"#fff", color:"#111", fontSize:13, fontWeight:600,
+            padding:"10px 22px", borderRadius:9999, transition:"background 0.25s ease, opacity 0.45s ease, transform 0.45s ease",
+            opacity: unlocked ? 1 : 0,
+            pointerEvents: unlocked ? "auto" : "none",
+            transform: unlocked ? "translateY(0px)" : "translateY(-12px)",
+          }}
+          onMouseEnter={e => e.currentTarget.style.background="#f0f0f0"}
+          onMouseLeave={e => e.currentTarget.style.background="#fff"}
+        >Follow</a>
+      </nav>
+
+      {/* Unified Liquid Glass Nav Bar — centered top on PC (>=960px), floating bottom dock on mobile (<960px) */}
+      <div
+        className={`zae-liquid-dock ${scrolled ? "is-scrolled" : ""}`}
+        style={{
+          position: "fixed",
+          left: "50%",
+          zIndex: 100,
           opacity: unlocked ? 1 : 0,
           pointerEvents: unlocked ? "auto" : "none",
-          transform: unlocked ? "translateY(0px)" : "translateY(-12px)",
+          transform: unlocked
+            ? "translateX(-50%) translateY(0px)"
+            : isCompact
+              ? "translateX(-50%) translateY(16px)"
+              : "translateX(-50%) translateY(-12px)",
+          transition: "opacity 0.45s ease, transform 0.45s cubic-bezier(0.16,1,0.3,1), top 0.35s cubic-bezier(0.16,1,0.3,1)",
         }}
-        onMouseEnter={e => e.currentTarget.style.background="#f0f0f0"}
-        onMouseLeave={e => e.currentTarget.style.background="#fff"}
-      >Follow</a>
-
-      {/* Mobile hamburger — only shown after unlock */}
-      {unlocked && (
-        <button onClick={() => setMobileOpen(p => !p)} className="mobile-menu-btn"
-          style={{ background:"none",border:"none",color:"#fff",cursor:"pointer",padding:4,
-            animation:"navPopIn 0.4s cubic-bezier(0.16,1,0.3,1) forwards"
-          }}>
-          {mobileOpen ? <X size={24}/> : <Menu size={24}/>}
-        </button>
-      )}
-
-      {/* Mobile placeholder to keep logo left-aligned before unlock */}
-      {!unlocked && (
-        <div className="mobile-menu-btn" style={{ width:32, height:32 }} />
-      )}
-
-      {mobileOpen && unlocked && (
-        <div style={{ position:"absolute",top:"100%",left:12,right:12,background:"rgba(8,8,8,0.97)",backdropFilter:"blur(20px)",border:"1px solid rgba(255,255,255,0.10)",borderRadius:20,padding:"14px 8px",display:"flex",flexDirection:"column",gap:2 }}>
-          {NAV_LINKS.map(({ label, href }) => (
-            <a key={label} href={href} onClick={() => { setActive(label); setMobileOpen(false); }}
-              style={{ fontSize:15,fontWeight:500,padding:"12px 18px",borderRadius:12,color:active===label?"#e8702a":"rgba(255,255,255,0.85)",background:active===label?"rgba(232,112,42,0.08)":"transparent" }}
-            >{label}</a>
-          ))}
-          <div style={{ borderTop:"1px solid rgba(255,255,255,0.08)",margin:"8px 0" }} />
-          <a href="https://www.instagram.com/irsyazaelani/" target="_blank" rel="noopener noreferrer"
-            style={{ fontSize:14,fontWeight:600,padding:"12px 18px",borderRadius:12,color:"#fff",background:"rgba(255,255,255,0.07)",textAlign:"center" }}>
-            Follow @irsyazaelani
-          </a>
-        </div>
-      )}
+      >
+        <LiquidNavbar
+          tone="dark"
+          compact={isCompact}
+          items={NAV_LINKS}
+          active={activeIndex}
+          onChange={(_idx, item) => setActive(item.label)}
+        />
+      </div>
 
       <style>{`
-        @keyframes navPopIn { 0%{opacity:0;transform:scale(0.8) translateY(-8px)} 100%{opacity:1;transform:scale(1) translateY(0)} }
-        @media(min-width:900px){ .desktop-nav-pill{display:flex!important;} .desktop-follow-btn{display:inline-flex!important;} .mobile-menu-btn{display:none!important;} }
-        @media(max-width:899px){ .desktop-nav-pill{display:none!important;} .desktop-follow-btn{display:none!important;} .mobile-menu-btn{display:flex!important;} }
+        .zae-liquid-dock {
+          top: 10px;
+          bottom: auto;
+        }
+        .zae-liquid-dock.is-scrolled {
+          top: 6px;
+        }
+        @media(max-width:959px){
+          .zae-top-nav {
+            padding: 12px 18px !important;
+            background: linear-gradient(180deg, rgba(5,5,9,0.78) 0%, rgba(5,5,9,0.28) 72%, rgba(5,5,9,0) 100%) !important;
+          }
+          .zae-follow-btn {
+            padding: 8px 16px !important;
+            font-size: 12px !important;
+          }
+          .zae-liquid-dock,
+          .zae-liquid-dock.is-scrolled {
+            top: auto;
+            bottom: max(14px, env(safe-area-inset-bottom));
+            max-width: calc(100vw - 16px);
+          }
+        }
       `}</style>
-    </nav>
+    </>
   );
 }
 
@@ -710,14 +775,12 @@ function AnimatedZaeLabsTitle() {
   return (
     <h1 style={{ color: "#fff", lineHeight: 0.95, margin: 0, userSelect: "none" }}>
       <span
-        className="hero-anim hero-reveal"
         style={{
           display: "inline-flex",
           alignItems: "baseline",
           fontSize: "clamp(56px, 10vw, 128px)",
           fontWeight: 700,
           letterSpacing: "-0.05em",
-          animationDelay: "0.25s",
           cursor: "default",
           filter: "drop-shadow(0 10px 30px rgba(0,0,0,0.6))",
         }}
@@ -726,9 +789,9 @@ function AnimatedZaeLabsTitle() {
           <motion.span
             key={idx}
             className={isDot ? "font-playfair" : ""}
-            initial={{ opacity: 0, y: 30, filter: "blur(8px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            transition={{ duration: 0.8, delay, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.72, delay, ease: [0.16, 1, 0.3, 1] }}
             whileHover={{
               y: -14,
               scale: 1.14,
@@ -740,6 +803,7 @@ function AnimatedZaeLabsTitle() {
               display: "inline-block",
               fontWeight: isDot ? 400 : 700,
               cursor: "pointer",
+              willChange: "transform, opacity",
             }}
           >
             {char}
@@ -868,8 +932,9 @@ function HeroSection({ unlocked, setUnlocked }) {
       smoothRef.current.x += (targetX - smoothRef.current.x) * k;
       smoothRef.current.y += (targetY - smoothRef.current.y) * k;
 
-      const isSmallIdle = (isIdle || !isUserActive) && typeof window !== "undefined" && window.innerWidth < 768;
-      if (!isSmallIdle || (now - lastMobilePaint) >= 42) {
+      const isIdleNow = isIdle || !isUserActive;
+      const idleInterval = typeof window !== "undefined" && window.innerWidth < 768 ? 64 : 44;
+      if (!isIdleNow || (now - lastMobilePaint) >= idleInterval) {
         lastMobilePaint = now;
         paintMask(
           Math.round(smoothRef.current.x),
@@ -882,11 +947,21 @@ function HeroSection({ unlocked, setUnlocked }) {
     };
 
     const startLoop = () => {
-      if (!animId && isVisible) {
+      if (!animId && isVisible && document.visibilityState === "visible") {
         lastNow = 0;
         animId = requestAnimationFrame(loop);
       }
     };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") startLoop();
+      else if (animId) {
+        cancelAnimationFrame(animId);
+        animId = null;
+        lastNow = 0;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     let io = null;
     if (heroRef.current && typeof IntersectionObserver !== "undefined") {
@@ -914,13 +989,14 @@ function HeroSection({ unlocked, setUnlocked }) {
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("resize", updateRadius);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       io?.disconnect();
       if (animId) cancelAnimationFrame(animId);
     };
   }, []);
 
   return (
-    <section ref={heroRef} id="hero" style={{ position: "relative", width: "100%", overflow: "hidden", height: "100dvh", background: "transparent" }}>
+    <section ref={heroRef} id="hero" style={{ position: "relative", width: "100%", overflow: "hidden", height: "100svh", minHeight: 580, background: "transparent" }}>
       {/* ─── Continuously Floating & Breathing Interactive Stone Graphic (BG_IMAGE_1 + BG_IMAGE_2) ─── */}
       <div
         style={{
@@ -1089,253 +1165,6 @@ function PortfolioHero() {
   );
 }
 
-// ─── Admin Telemetry View ─────────────────────────────────────────────────────
-function AdminTelemetryView() {
-  const telemetryMetrics = [
-    { label: "Active LLM Routing", val: "4 Models", sub: "Claude 3.5 · GPT-4o · Gemini 1.5 · DeepSeek", icon: Bot, color: "#e8702a" },
-    { label: "Prompt Pipeline Latency", val: "214ms", sub: "P95 response time across agents", icon: Zap, color: "#ff9d5c" },
-    { label: "Production Agents", val: "14 Active", sub: "Automated loops & continuous evals", icon: Cpu, color: "#e8702a" },
-    { label: "Engineering Uptime", val: "99.98%", sub: "Zero regression over 365 days", icon: Check, color: "#4ade80" },
-  ];
-
-  const recentLogs = [
-    { title: "Autonomous Research Pipeline v2.4", badge: "DEPLOYED", time: "18m ago", desc: "Multi-agent search, synthesis & document parser deployed to edge." },
-    { title: "Skyline 3D Isometric Engine Fix", badge: "OPTIMIZED", time: "1h ago", desc: "Native roundRect rendering & continuous morphing at 60fps." },
-    { title: "Prompt System Reasoning Optimizer", badge: "TESTED", time: "4h ago", desc: "Chain-of-thought distillation benchmarked with 94.2% test accuracy." },
-    { title: "Web Builds CI/CD Responsive Verification", badge: "PASSED", time: "8h ago", desc: "Automated layout checks verified across PC and mobile viewports." },
-  ];
-
-  return (
-    <div style={{ display:"flex",flexDirection:"column",gap:20 }}>
-      <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:14 }}>
-        {telemetryMetrics.map((m) => {
-          const Icon = m.icon;
-          return (
-            <div key={m.label} style={{
-              borderRadius:20,
-              border:"1px solid rgba(255,255,255,0.12)",
-              background:"rgba(255,255,255,0.03)",
-              padding:"18px 16px",
-              display:"flex",
-              flexDirection:"column",
-              gap:8,
-            }}>
-              <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between" }}>
-                <span style={{ fontSize:12,color:"rgba(255,255,255,0.5)",fontWeight:500 }}>{m.label}</span>
-                <div style={{ width:28,height:28,borderRadius:8,background:"rgba(232,112,42,0.12)",display:"flex",alignItems:"center",justifyContent:"center" }}>
-                  <Icon size={14} color={m.color} />
-                </div>
-              </div>
-              <div style={{ fontSize:22,fontWeight:700,letterSpacing:"-0.03em",color:"#fff" }}>{m.val}</div>
-              <div style={{ fontSize:11,color:"rgba(255,255,255,0.45)",lineHeight:1.4 }}>{m.sub}</div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div style={{
-        borderRadius:20,
-        border:"1px solid rgba(255,255,255,0.12)",
-        background:"rgba(0,0,0,0.35)",
-        padding:"18px 20px",
-      }}>
-        <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14,flexWrap:"wrap",gap:8 }}>
-          <div style={{ display:"flex",alignItems:"center",gap:8 }}>
-            <Terminal size={14} color="#e8702a" />
-            <span style={{ fontSize:12,fontWeight:600,letterSpacing:"0.06em",textTransform:"uppercase",color:"rgba(255,255,255,0.8)" }}>Recent Experiment Telemetry</span>
-          </div>
-          <span style={{ fontSize:11,color:"#4ade80",display:"flex",alignItems:"center",gap:5 }}>
-            <span style={{ width:6,height:6,borderRadius:"50%",background:"#4ade80",display:"inline-block" }} /> All Systems Operational
-          </span>
-        </div>
-        <div style={{ display:"flex",flexDirection:"column",gap:10 }}>
-          {recentLogs.map((log) => (
-            <div key={log.title} style={{
-              display:"flex",
-              alignItems:"center",
-              justifyContent:"space-between",
-              padding:"10px 14px",
-              borderRadius:12,
-              background:"rgba(255,255,255,0.02)",
-              border:"1px solid rgba(255,255,255,0.06)",
-              flexWrap:"wrap",
-              gap:8,
-            }}>
-              <div>
-                <div style={{ fontSize:13,fontWeight:600,color:"#fff" }}>{log.title}</div>
-                <div style={{ fontSize:11,color:"rgba(255,255,255,0.45)",marginTop:2 }}>{log.desc}</div>
-              </div>
-              <div style={{ display:"flex",alignItems:"center",gap:10 }}>
-                <span style={{
-                  fontSize:10,
-                  fontWeight:700,
-                  letterSpacing:"0.08em",
-                  padding:"3px 8px",
-                  borderRadius:6,
-                  background:"rgba(232,112,42,0.15)",
-                  color:"#e8702a",
-                  border:"1px solid rgba(232,112,42,0.3)",
-                }}>{log.badge}</span>
-                <span style={{ fontSize:11,color:"rgba(255,255,255,0.4)" }}>{log.time}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── About / Zae Labs brand ──────────────────────────────────────────────────
-function AboutSection() {
-  const [activeTab, setActiveTab] = useState("skyline");
-
-  return (
-    <section id="about" className="about-section-container zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px 56px",overflow:"hidden" }}>
-      <div style={{ position:"absolute",top:0,right:0,width:520,height:520,background:"radial-gradient(circle closest-side at center, rgba(232,112,42,0.48) 0%, rgba(232,112,42,0.22) 35%, rgba(232,112,42,0.06) 65%, rgba(232,112,42,0) 100%)",pointerEvents:"none" }} />
-      <div style={{ position:"absolute",top:"8%",right:"4%",opacity:0.9 }}>
-        <ScrollSpin size={220} variant="diamond" />
-      </div>
-      <div style={{ maxWidth:1152,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(300px,100%),1fr))",gap:64,alignItems:"start" }}>
-        <div>
-          <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:24 }}>About Zae Labs</p>
-          <h2 style={{ fontSize:"clamp(36px,5vw,58px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.95 }}>
-            Building <span className="font-playfair">practical</span> AI systems for real creators.
-          </h2>
-        </div>
-        <div>
-          <p style={{ color:"rgba(255,255,255,0.70)",fontSize:17,lineHeight:1.7,marginBottom:48,maxWidth:520 }}>
-            Zae Labs creates practical AI workflows, prompt systems, web development experiments, and AI agent tutorials for creators, students, and builders who want to turn ideas into real digital products faster.
-          </p>
-          <div className="about-stats-grid" style={{ display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12 }}>
-            {[{ num:"100+",label:"AI experiments" },{ num:"50+",label:"Prompt systems" },{ num:"10+",label:"Web builds" }].map(({ num, label }) => (
-              <div key={label} className="glass-panel about-stat-card" style={{ borderRadius:24,border:"1px solid rgba(255,255,255,0.18)",background:"rgba(255,255,255,0.07)",padding:20,backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)",boxShadow:"0 4px 24px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.12)" }}>
-                <p className="about-stat-num" style={{ fontSize:"clamp(22px,3vw,28px)",fontWeight:600 }}>{num}</p>
-                <p className="about-stat-label" style={{ fontSize:13,color:"rgba(255,255,255,0.50)",marginTop:4 }}>{label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ─── Integrated Activity Skyline & Admin Dashboard Showcase ─── */}
-      <div style={{ maxWidth:1152,margin:"56px auto 0",position:"relative",zIndex:2 }}>
-        <div
-          className="glass-panel"
-          style={{
-            borderRadius:28,
-            border:"1px solid rgba(255,255,255,0.16)",
-            background:"rgba(255,255,255,0.04)",
-            padding:"28px 24px",
-            backdropFilter:"blur(24px) saturate(190%)",
-            WebkitBackdropFilter:"blur(24px) saturate(190%)",
-            boxShadow:"0 8px 32px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.15)",
-          }}
-        >
-          {/* Section Toolbar */}
-          <div style={{ display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:16,marginBottom:22 }}>
-            <div style={{ display:"flex",alignItems:"center",gap:12,flexWrap:"wrap" }}>
-              <span style={{
-                display:"inline-flex",
-                alignItems:"center",
-                gap:7,
-                padding:"5px 12px",
-                borderRadius:999,
-                fontSize:11,
-                fontWeight:700,
-                letterSpacing:"0.12em",
-                textTransform:"uppercase",
-                background:"rgba(232,112,42,0.14)",
-                color:"#e8702a",
-                border:"1px solid rgba(232,112,42,0.35)",
-              }}>
-                <span style={{ width:7,height:7,borderRadius:"50%",background:"#e8702a",boxShadow:"0 0 10px #e8702a" }} />
-                LIVE CADENCE
-              </span>
-              <div>
-                <h3 style={{ fontSize:18,fontWeight:600,letterSpacing:"-0.02em",color:"#fff",margin:0 }}>
-                  Zae Labs Engineering Skyline & Activity
-                </h3>
-                <p style={{ fontSize:13,color:"rgba(255,255,255,0.52)",margin:"3px 0 0" }}>
-                  Interactive 3D isometric & heat map activity across AI builds, prompt systems, and tools.
-                </p>
-              </div>
-            </div>
-
-            {/* View Switcher: Skyline vs Admin Telemetry */}
-            <div style={{ display:"inline-flex",alignItems:"center",background:"rgba(0,0,0,0.45)",padding:3,borderRadius:12,border:"1px solid rgba(255,255,255,0.12)" }}>
-              <button
-                type="button"
-                onClick={() => setActiveTab("skyline")}
-                style={{
-                  padding:"7px 15px",
-                  borderRadius:9,
-                  fontSize:12,
-                  fontWeight:600,
-                  border:"none",
-                  cursor:"pointer",
-                  transition:"all 0.25s",
-                  background: activeTab === "skyline" ? "#e8702a" : "transparent",
-                  color: activeTab === "skyline" ? "#fff" : "rgba(255,255,255,0.6)",
-                  boxShadow: activeTab === "skyline" ? "0 2px 10px rgba(232,112,42,0.4)" : "none",
-                }}
-              >
-                Activity Skyline
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("telemetry")}
-                style={{
-                  padding:"7px 15px",
-                  borderRadius:9,
-                  fontSize:12,
-                  fontWeight:600,
-                  border:"none",
-                  cursor:"pointer",
-                  transition:"all 0.25s",
-                  background: activeTab === "telemetry" ? "#e8702a" : "transparent",
-                  color: activeTab === "telemetry" ? "#fff" : "rgba(255,255,255,0.6)",
-                  boxShadow: activeTab === "telemetry" ? "0 2px 10px rgba(232,112,42,0.4)" : "none",
-                }}
-              >
-                Admin Telemetry
-              </button>
-            </div>
-          </div>
-
-          {activeTab === "skyline" ? (
-            <Suspense fallback={
-              <div style={{ minHeight: 280, display:"flex", alignItems:"center", justifyContent:"center", color:"rgba(255,255,255,0.4)", fontSize:12, fontFamily:"monospace" }}>
-                Loading 3D Activity Skyline...
-              </div>
-            }>
-              <ContributionSkyline
-                palette="zaelabs"
-                defaultView="3d"
-                unit="experiment"
-                unitPlural="experiments"
-                title={
-                  <span style={{ fontSize:14,color:"rgba(255,255,255,0.75)" }}>
-                    <strong style={{ color:"#fff",fontWeight:600 }}>Active Build Cadence</strong> · 52-week timeline
-                  </span>
-                }
-                className="zae-skyline-widget"
-                style={{
-                  background:"transparent",
-                  border:"none",
-                  padding:0,
-                }}
-              />
-            </Suspense>
-          ) : (
-            <AdminTelemetryView />
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 // ─── Experience Storyline (SMA to University & Beyond) ────────────────────────
 const EXPERIENCE_TOP_JOURNEY = [
   {
@@ -1395,8 +1224,6 @@ function ExperienceSection() {
         mutedTextColor="rgba(255,255,255,0.65)"
         activeColor="#e8702a"
         backgroundColor="transparent"
-        imageUrl="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80"
-        imageAlt="Engineering and university workspace"
         topItems={EXPERIENCE_TOP_JOURNEY}
         bottomItems={EXPERIENCE_BOTTOM_JOURNEY}
       />
@@ -1407,76 +1234,177 @@ function ExperienceSection() {
 // ─── Certifications Section ───────────────────────────────────────────────────
 const CERTS = [
   {
-    icon: <FaGraduationCap/>,
+    id: "google",
     title: "Google Certification",
+    shortTitle: "Google",
+    art: "aurora",
+    seed: 3,
     desc: "Official certifications from Google demonstrating industry-standard technical competence and expertise.",
     links: [
-      { label:"Gemini Certified Educator", href:"https://edu.google.accredible.com/5463895f-480a-4157-96ab-885dcaeda295" },
-      { label:"AI Basics (Dicoding)", href:"https://www.dicoding.com/certificates/53XEKKEYVXRN" },
+      {
+        name: "AI Basics (Dicoding)",
+        meta: "Dicoding",
+        art: "dusk",
+        href: "https://www.dicoding.com/certificates/53XEKKEYVXRN",
+      },
+      {
+        name: "Gemini Certified Educator",
+        meta: "Google",
+        art: "aurora",
+        href: "https://edu.google.accredible.com/5463895f-480a-4157-96ab-885dcaeda295",
+      },
     ],
   },
   {
-    icon: <FaTrophy/>,
+    id: "ibm",
     title: "IBM Certification",
+    shortTitle: "IBM SkillsBuild",
+    art: "ember",
+    seed: 11,
     desc: "Official certifications from IBM SkillsBuild validating advanced technical skills and problem-solving abilities.",
     links: [
-      { label:"IBM Granite Certified", href:"https://drive.google.com/file/d/1Dv_RjEFOiQA1fwK1ahvhWnMW3Z_4erMK/view" },
-      { label:"Use Generative AI", href:"https://skills.yourlearning.ibm.com/certificate/share/e07590991dewogICJvYmplY3RJZCIgOiAiTURMLTUwNCIsCiAgIm9iamVjdFR5cGUiIDogIkFDVElWSVRZIiwKICAibGVhcm5lckNOVU0iIDogIjU4MjQ4NDdSRUciCn034e5a94fee-10" },
-      { label:"Software Development", href:"https://skills.yourlearning.ibm.com/certificate/share/2c385c2b05ewogICJvYmplY3RUeXBlIiA6ICJBQ1RJVklUWSIsCiAgIm9iamVjdElkIiA6ICJNREwtNTY3IiwKICAibGVhcm5lckNOVU0iIDogIjU4MjQ4NDdSRUciCn0853fb8f20d-10" },
-      { label:"Code Generation & Optimization", href:"https://skills.yourlearning.ibm.com/certificate/share/b08c8c0376ewogICJvYmplY3RJZCIgOiAiTURMLTU2NiIsCiAgIm9iamVjdFR5cGUiIDogIkFDVElWSVRZIiwKICAibGVhcm5lckNOVU0iIDogIjU4MjQ4NDdSRUciCn018aaaf58d0-10" },
+      {
+        name: "Code Generation & Optimization",
+        meta: "IBM",
+        art: "dusk",
+        href: "https://skills.yourlearning.ibm.com/certificate/share/b08c8c0376ewogICJvYmplY3RJZCIgOiAiTURMLTU2NiIsCiAgIm9iamVjdFR5cGUiIDogIkFDVElWSVRZIiwKICAibGVhcm5lckNOVU0iIDogIjU4MjQ4NDdSRUciCn018aaaf58d0-10",
+      },
+      {
+        name: "Software Development",
+        meta: "IBM",
+        art: "aurora",
+        href: "https://skills.yourlearning.ibm.com/certificate/share/2c385c2b05ewogICJvYmplY3RJZCIgOiAiTURMLTU2NyIsCiAgIm9iamVjdFR5cGUiIDogIkFDVElWSVRZIiwKICAibGVhcm5lckNOVU0iIDogIjU4MjQ4NDdSRUciCn0853fb8f20d-10",
+      },
+      {
+        name: "Use Generative AI",
+        meta: "IBM",
+        art: "verdant",
+        href: "https://skills.yourlearning.ibm.com/certificate/share/e07590991dewogICJvYmplY3RJZCIgOiAiTURMLTUwNCIsCiAgIm9iamVjdFR5cGUiIDogIkFDVElWSVRZIiwKICAibGVhcm5lckNOVU0iIDogIjU4MjQ4NDdSRUciCn034e5a94fee-10",
+      },
+      {
+        name: "IBM Granite Certified",
+        meta: "IBM",
+        art: "ember",
+        href: "https://drive.google.com/file/d/1Dv_RjEFOiQA1fwK1ahvhWnMW3Z_4erMK/view",
+      },
     ],
   },
   {
-    icon: <FaScroll/>,
+    id: "ruangguru",
     title: "Ruang Guru Certification",
+    shortTitle: "Ruang Guru",
+    art: "verdant",
+    seed: 7,
     desc: "Official certifications validating achievements, technical skills, and dedication in the technology field.",
     links: [
-      { label:"National Teacher Training", href:"https://drive.google.com/file/d/179zxv3gzpcUGfLKBfmZVsOaKyb_7QNOz/view" },
-      { label:"Science Competition", href:"https://drive.google.com/file/d/1Zpok9g5uSva0wBmO2ZazaHaxNEwQjVQV/view" },
+      {
+        name: "Science Competition",
+        meta: "Ruangguru",
+        art: "dusk",
+        href: "https://drive.google.com/file/d/1Zpok9g5uSva0wBmO2ZazaHaxNEwQjVQV/view",
+      },
+      {
+        name: "National Teacher Training",
+        meta: "Ruangguru",
+        art: "verdant",
+        href: "https://drive.google.com/file/d/179zxv3gzpcUGfLKBfmZVsOaKyb_7QNOz/view",
+      },
     ],
   },
 ];
 
-function CertCard({ icon, title, desc, links }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="glass-panel" style={{ borderRadius:28,border:"1px solid rgba(255,255,255,0.18)",background:"rgba(255,255,255,0.07)",padding:"32px 28px",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)",boxShadow:"0 4px 24px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.12)",display:"flex",flexDirection:"column",gap:16,transition:"all 0.35s" }}>
-      <div style={{ fontSize:36, color:"#e8702a" }}>{icon}</div>
-      <h3 style={{ fontSize:20,fontWeight:600,letterSpacing:"-0.03em" }}>{title}</h3>
-      <p style={{ fontSize:14,color:"rgba(255,255,255,0.60)",lineHeight:1.65 }}>{desc}</p>
-      <div>
-        <button onClick={() => setOpen(p => !p)}
-          style={{ width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.18)",color:"#fff",padding:"11px 18px",borderRadius:9999,fontSize:13,fontWeight:500,cursor:"pointer",transition:"all 0.3s" }}
-          onMouseEnter={e => e.currentTarget.style.background="rgba(255,255,255,0.10)"}
-          onMouseLeave={e => e.currentTarget.style.background="rgba(255,255,255,0.06)"}>
-          <span style={{ display:"flex",alignItems:"center",gap:8 }}><Award size={14}/> View Certificates</span>
-          {open ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
-        </button>
-        <div className={`cert-dropdown-content ${open ? "open" : ""}`} style={{ marginTop: open ? 10 : 0,display:"flex",flexDirection:"column",gap:6 }}>
-          {links.map(({ label, href }) => (
-            <a key={label} href={href} target="_blank" rel="noopener noreferrer" className="cert-link">
-              <ExternalLink size={12}/> {label}
-            </a>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function CertificationsSection() {
+  const [activeId, setActiveId] = useState(null);
+  const [folderWidth, setFolderWidth] = useState(310);
+
+  useEffect(() => {
+    const syncWidth = () => {
+      const vw = window.innerWidth;
+      if (vw < 420) setFolderWidth(Math.max(250, vw - 76));
+      else if (vw < 720) setFolderWidth(308);
+      else setFolderWidth(310);
+    };
+    syncWidth();
+    window.addEventListener("resize", syncWidth);
+    return () => window.removeEventListener("resize", syncWidth);
+  }, []);
+
   return (
-    <section className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}>
-      <div style={{ position:"absolute",top:"20%",right:"-6%",opacity:0.8 }}>
+    <section
+      id="certifications"
+      className="zae-section-divider"
+      style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}
+    >
+      <div style={{ position:"absolute",top:"20%",right:"-6%",opacity:0.8,pointerEvents:"none" }}>
         <ScrollSpin size={200} variant="grid" />
       </div>
-      <div style={{ maxWidth:1152,margin:"0 auto" }}>
-        <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:16 }}>Certifications</p>
-        <h2 style={{ fontSize:"clamp(32px,5vw,56px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.95,marginBottom:48,maxWidth:560 }}>
-          Credentials that <span className="font-playfair">prove</span> the work.
-        </h2>
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:20 }}>
-          {CERTS.map(c => <CertCard key={c.title} {...c} />)}
+      <div style={{ maxWidth:1152,margin:"0 auto",position:"relative",zIndex:1 }}>
+        <div style={{ marginBottom:44 }}>
+          <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:16 }}>
+            Certifications
+          </p>
+          <h2 style={{ fontSize:"clamp(32px,5vw,56px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.95,maxWidth:560 }}>
+            Credentials that <span className="font-playfair">prove</span> the work.
+          </h2>
+        </div>
+
+        <div
+          style={{
+            position:"relative",
+            borderRadius:28,
+            border:"1px solid rgba(255,255,255,0.11)",
+            background:"rgba(10,10,12,0.58)",
+            padding:"96px clamp(16px, 3vw, 36px) 52px",
+            boxShadow:"0 24px 64px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08)",
+          }}
+        >
+          <div
+            aria-hidden="true"
+            style={{
+              position:"absolute",
+              inset:0,
+              borderRadius:"inherit",
+              pointerEvents:"none",
+              opacity:0.18,
+              backgroundImage:"radial-gradient(rgba(255,255,255,0.75) 1.05px, transparent 1.35px)",
+              backgroundSize:"22px 22px",
+              WebkitMaskImage:"radial-gradient(85% 80% at 50% 45%, #000 40%, transparent 100%)",
+              maskImage:"radial-gradient(85% 80% at 50% 45%, #000 40%, transparent 100%)",
+            }}
+          />
+
+          <Suspense
+            fallback={
+              <div style={{ minHeight:320,display:"grid",placeItems:"center",color:"rgba(255,255,255,0.5)",fontSize:13 }}>
+                Loading certification folders…
+              </div>
+            }
+          >
+            <div className="cert-folder-grid" style={{ position:"relative",zIndex:2 }}>
+              {CERTS.map((cert, idx) => (
+                <GlassFolder
+                  key={cert.id}
+                  label={cert.title}
+                  meta={`${cert.links.length} Certificates`}
+                  tone="dark"
+                  art={cert.art}
+                  seed={cert.seed}
+                  files={cert.links}
+                  action="none"
+                  labelPlacement="bottom-left"
+                  open={activeId === cert.id}
+                  onOpenChange={(isOpen) => {
+                    setActiveId((prev) => {
+                      if (isOpen) return cert.id;
+                      return prev === cert.id ? null : prev;
+                    });
+                  }}
+                  width={folderWidth}
+                  appearDelay={idx * 140}
+                />
+              ))}
+            </div>
+          </Suspense>
         </div>
       </div>
     </section>
@@ -1492,8 +1420,11 @@ const TOOLS = [
   { name:"Grammar Checker",keyword:"grammar checker english spell text", href:"https://grammar-checker-ashen.vercel.app/",     icon:<FaCheckCircle/> },
   { name:"Spotify",        keyword:"spotify music song playlist",       href:"https://open.spotify.com/playlist/4T7MrNwyHzB3DwtzaIGFFn?si=ddabd6a078a64c0a", icon:<FaSpotify/> },
   { name:"Discord",        keyword:"discord social chat",               href:"https://discord.gg/3JdWnYsV",                   icon:<FaDiscord/> },
-  { name:"Instagram DL",   keyword:"instagram social media download",   href:"https://maszae-bit.github.io/Instagram-Downloader/", icon:<FaInstagram/> },
-  { name:"TikTok DL",      keyword:"tiktok video social download",      href:"https://maszae-bit.github.io/Tiktok-Downloader/", icon:<FaTiktok/> },
+  { name:"Instagram DL",   keyword:"instagram ig reels story download zaelabs", href:"https://instagram-downloader-zaelabs.vercel.app/", icon:<FaInstagram/> },
+  { name:"TikTok DL",      keyword:"tiktok video tt download zaelabs",           href:"https://tiktok-downloader-zaelabs.vercel.app/",    icon:<FaTiktok/> },
+  { name:"YouTube DL",     keyword:"youtube yt video audio download zaelabs",    href:"https://youtube-downloader-zaelabs.vercel.app/",   icon:<FaYoutube/> },
+  { name:"Facebook DL",    keyword:"facebook fb video reels download zaelabs",   href:"https://facebook-downloader-zaelabs.vercel.app/",  icon:<FaFacebook/> },
+  { name:"Twitter DL",     keyword:"twitter x tweet video download zaelabs",     href:"https://twitter-downloader-zaelabs.vercel.app/",   icon:<FaTwitter/> },
   { name:"Journal Search", keyword:"database sql journal search book",  href:"https://maszae-bit.github.io/Journal/",           icon:<FaBook/> },
 ];
 
@@ -1655,7 +1586,7 @@ function GalleryScrollSection() {
           style={{
             position: "sticky",
             top: 0,
-            height: "100vh",
+            height: "100svh",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -1735,11 +1666,10 @@ function GalleryScrollSection() {
                         display: "block",
                         zIndex: slideState.z[i],
                         opacity: visible ? 1 : 0,
-                        transform: visible ? "scale(1)" : "scale(1.035)",
                         transition: isTransitioning
-                          ? "opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1)"
+                          ? "opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1)"
                           : "none",
-                        willChange: isTransitioning ? "opacity, transform" : "auto",
+                        willChange: isTransitioning ? "opacity" : "auto",
                       }}
                       onError={(e) => {
                         e.currentTarget.style.display = "none";
@@ -2005,98 +1935,108 @@ function ToolsSection() {
 
   return (
     <section id="tools" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"clamp(64px, 8vw, 96px) clamp(16px, 5vw, 56px)",overflow:"hidden" }}>
-      <div style={{ position:"absolute",top:"4%",left:"-4%",opacity:0.6 }}>
+      <div style={{ position:"absolute",top:"4%",left:"-4%",opacity:0.6,pointerEvents:"none" }}>
         <ScrollSpin size={200} accent="#ffffff" dim={0.7} reverse variant="triangle" />
       </div>
-      <div style={{ maxWidth:1152,margin:"0 auto" }}>
-        {/* Header */}
-        <div style={{ textAlign:"center",marginBottom:40 }}>
-          <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:16 }}>Tools Collection</p>
-          <h2 style={{ fontSize:"clamp(32px,5vw,56px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.95,marginBottom:12 }}>
-            Quick access to <span className="font-playfair">all</span> tools.
-          </h2>
-          <p style={{ color:"rgba(255,255,255,0.55)",fontSize:15,lineHeight:1.65,maxWidth:440,margin:"0 auto 28px" }}>
-            Every productivity tool in one searchable place. Turn the 3D wheel or browse the arc carousel.
-          </p>
+      <div style={{ maxWidth:1152,margin:"0 auto",position:"relative",zIndex:1 }}>
+        <div className="tools-bento-layout">
+          {/* Left Control Panel */}
+          <div className="tools-control-card glass-panel">
+            <div className="tools-header-block">
+              <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:14 }}>Tools Collection</p>
+              <h2 style={{ fontSize:"clamp(30px,4.2vw,48px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.96,marginBottom:14 }}>
+                Quick access to <span className="font-playfair">all</span> tools.
+              </h2>
+              <p style={{ color:"rgba(255,255,255,0.58)",fontSize:14.5,lineHeight:1.65,maxWidth:360 }}>
+                Every productivity tool in one searchable place. Turn the 3D wheel or browse the arc carousel.
+              </p>
+            </div>
 
-          {/* Search */}
-          <div style={{ position:"relative",maxWidth:480,margin:"0 auto" }}>
-            <Search size={16} style={{ position:"absolute",left:18,top:"50%",transform:"translateY(-50%)",color:"rgba(255,255,255,0.35)",pointerEvents:"none" }} />
-            <input className="search-input-styled" placeholder="Search tools (Github, Zae AI, etc)..." value={query} onChange={e => setQuery(e.target.value)} />
+            <div style={{ display:"flex",flexDirection:"column",gap:14 }}>
+              {/* Search */}
+              <div style={{ position:"relative",width:"100%" }}>
+                <Search size={16} style={{ position:"absolute",left:18,top:"50%",transform:"translateY(-50%)",color:"rgba(255,255,255,0.35)",pointerEvents:"none" }} />
+                <input className="search-input-styled" placeholder="Search tools (Github, Zae AI, etc)..." value={query} onChange={e => setQuery(e.target.value)} />
+              </div>
+
+              {/* View Toggle */}
+              <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,padding:4,borderRadius:9999,background:"rgba(255,255,255,0.03)",border:"1px solid rgba(255,255,255,0.09)" }}>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("wheel")}
+                  style={{
+                    padding: "9px 14px",
+                    borderRadius: 9999,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    letterSpacing: "0.02em",
+                    cursor: "pointer",
+                    transition: "all 0.25s ease",
+                    border: viewMode === "wheel" ? "1px solid #e8702a" : "1px solid transparent",
+                    background: viewMode === "wheel" ? "linear-gradient(135deg, #e8702a 0%, #b44f12 100%)" : "transparent",
+                    color: viewMode === "wheel" ? "#ffffff" : "rgba(255,255,255,0.65)",
+                    boxShadow: viewMode === "wheel" ? "0 4px 18px rgba(232,112,42,0.35)" : "none",
+                  }}
+                >
+                  3D Wheel Drum
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("arc")}
+                  style={{
+                    padding: "9px 14px",
+                    borderRadius: 9999,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    letterSpacing: "0.02em",
+                    cursor: "pointer",
+                    transition: "all 0.25s ease",
+                    border: viewMode === "arc" ? "1px solid #e8702a" : "1px solid transparent",
+                    background: viewMode === "arc" ? "linear-gradient(135deg, #e8702a 0%, #b44f12 100%)" : "transparent",
+                    color: viewMode === "arc" ? "#ffffff" : "rgba(255,255,255,0.65)",
+                    boxShadow: viewMode === "arc" ? "0 4px 18px rgba(232,112,42,0.35)" : "none",
+                  }}
+                >
+                  Arc Carousel
+                </button>
+              </div>
+
+              {viewMode === "wheel" && filtered.length > 0 && (
+                <div style={{ paddingTop:10,borderTop:"1px solid rgba(255,255,255,0.08)",fontSize:11,color:"rgba(255,255,255,0.42)",letterSpacing:"0.08em",textTransform:"uppercase",fontFamily:"ui-monospace, SFMono-Regular, Menlo, monospace",textAlign:"center" }}>
+                  Scroll or drag up/down to rotate • Click card to open
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* View Toggle */}
-          <div style={{ display:"flex", justifyContent:"center", alignItems:"center", gap:10, marginTop:22 }}>
-            <button
-              type="button"
-              onClick={() => setViewMode("wheel")}
-              style={{
-                padding: "8px 18px",
-                borderRadius: 9999,
-                fontSize: 12,
-                fontWeight: 600,
-                letterSpacing: "0.03em",
-                cursor: "pointer",
-                transition: "all 0.25s ease",
-                border: viewMode === "wheel" ? "1px solid #e8702a" : "1px solid rgba(255,255,255,0.14)",
-                background: viewMode === "wheel" ? "linear-gradient(135deg, #e8702a 0%, #b44f12 100%)" : "rgba(255,255,255,0.05)",
-                color: viewMode === "wheel" ? "#ffffff" : "rgba(255,255,255,0.65)",
-                boxShadow: viewMode === "wheel" ? "0 4px 18px rgba(232,112,42,0.35)" : "none",
-              }}
-            >
-              3D Wheel Drum
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("arc")}
-              style={{
-                padding: "8px 18px",
-                borderRadius: 9999,
-                fontSize: 12,
-                fontWeight: 600,
-                letterSpacing: "0.03em",
-                cursor: "pointer",
-                transition: "all 0.25s ease",
-                border: viewMode === "arc" ? "1px solid #e8702a" : "1px solid rgba(255,255,255,0.14)",
-                background: viewMode === "arc" ? "linear-gradient(135deg, #e8702a 0%, #b44f12 100%)" : "rgba(255,255,255,0.05)",
-                color: viewMode === "arc" ? "#ffffff" : "rgba(255,255,255,0.65)",
-                boxShadow: viewMode === "arc" ? "0 4px 18px rgba(232,112,42,0.35)" : "none",
-              }}
-            >
-              Arc Carousel
-            </button>
+          {/* Right Interactive Showcase Stage */}
+          <div className="tools-stage-panel shadow-2xl backdrop-blur-md max-md:backdrop-blur-none" style={{ minHeight:520 }}>
+            {filtered.length > 0 ? (
+              viewMode === "wheel" ? (
+                <div key={`${query}-${filtered.length}`} className="relative w-full h-[480px] sm:h-[560px]">
+                  <Suspense fallback={
+                    <div className="w-full h-full flex items-center justify-center text-white/40 text-xs font-mono">
+                      Loading 3D Wheel Drum...
+                    </div>
+                  }>
+                    <WorksWheel
+                      items={wheelItems}
+                      label="Tools '26"
+                      action="Open"
+                      className="w-full h-full bg-transparent text-white"
+                    />
+                  </Suspense>
+                </div>
+              ) : (
+                <div className="w-full py-10 px-4">
+                  <ToolsCarousel key={query} tools={filtered} />
+                </div>
+              )
+            ) : (
+              <div style={{ textAlign:"center",color:"rgba(255,255,255,0.40)",fontStyle:"italic",padding:40 }}>No tools found.</div>
+            )}
           </div>
         </div>
-
-        {/* Content */}
-        {filtered.length > 0 ? (
-          viewMode === "wheel" ? (
-            <div
-              key={`${query}-${filtered.length}`}
-              className="relative w-full h-[480px] sm:h-[560px] lg:h-[620px] rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-md max-md:backdrop-blur-none overflow-hidden mt-6 shadow-2xl"
-            >
-              <Suspense fallback={
-                <div className="w-full h-full flex items-center justify-center text-white/40 text-xs font-mono">
-                  Loading 3D Wheel Drum...
-                </div>
-              }>
-                <WorksWheel
-                  items={wheelItems}
-                  label="Tools '26"
-                  action="Open"
-                  className="w-full h-full bg-transparent text-white"
-                />
-              </Suspense>
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 pointer-events-none text-[11px] text-white/40 tracking-wider uppercase font-mono hidden sm:block">
-                Scroll or drag up/down to rotate • Click card to open
-              </div>
-            </div>
-          ) : (
-            <ToolsCarousel key={query} tools={filtered} />
-          )
-        ) : (
-          <div style={{ textAlign:"center",color:"rgba(255,255,255,0.40)",fontStyle:"italic",padding:40 }}>No tools found.</div>
-        )}
       </div>
     </section>
   );
@@ -2113,7 +2053,7 @@ const WOKWI_PROJECTS = [
     title: "Birthday Greetings Using Arduino",
     desc: "A creative Arduino project to display or play custom birthday greetings.",
     pill: "Get Code",
-    image: "/HBD.jpg",
+    image: "/HBD.png",
     code: `//code by ZaeLabs
 
 #include <Wire.h>
@@ -2621,150 +2561,17 @@ void beeb(){
   },
 ];
 
-// ─── Bottom-sheet Modal (slides up from bottom) ───────────────────────────────
-function BottomSheetModal({ open, onClose, children }) {
-  const [mounted, setMounted] = useState(open);
-  const [visible, setVisible] = useState(false);
-  const wasOpenRef = useRef(false);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (open) {
-      wasOpenRef.current = true;
-      setMounted(true);
-      requestAnimationFrame(() => requestAnimationFrame(() => setVisible(true)));
-      document.body.style.overflow = "hidden";
-      const onKey = (e) => {
-        if (e.key === "Escape") onCloseRef.current?.();
-      };
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    } else if (wasOpenRef.current) {
-      wasOpenRef.current = false;
-      setVisible(false);
-      document.body.style.overflow = "";
-      const t = setTimeout(() => setMounted(false), 400);
-      return () => clearTimeout(t);
-    }
-  }, [open]);
-
-  useEffect(() => () => {
-    if (wasOpenRef.current) {
-      document.body.style.overflow = "";
-    }
-  }, []);
-
-  if (!mounted) return null;
-
-  return (
-    <div style={{
-      position:"fixed", inset:0, zIndex:1000,
-      display:"flex", alignItems:"flex-end", justifyContent:"center",
-    }}>
-      <div onClick={onClose} style={{
-        position:"absolute", inset:0, background:"rgba(0,0,0,0.7)",
-        backdropFilter:"blur(4px)", WebkitBackdropFilter:"blur(4px)",
-        opacity: visible ? 1 : 0, transition:"opacity 0.4s ease",
-      }} />
-      <div style={{
-        position:"relative", width:"100%", maxWidth:820, maxHeight:"88vh",
-        overflowY:"auto",
-        background:"rgba(15,15,15,0.92)", backdropFilter:"blur(24px) saturate(180%)", WebkitBackdropFilter:"blur(24px) saturate(180%)",
-        border:"1px solid rgba(255,255,255,0.12)", borderBottom:"none",
-        borderRadius:"28px 28px 0 0",
-        padding:"20px 24px 32px",
-        transform: visible ? "translateY(0)" : "translateY(100%)",
-        transition:"transform 0.45s cubic-bezier(0.16,1,0.3,1)",
-        boxShadow:"0 -20px 60px rgba(0,0,0,0.5)",
-      }}>
-        <div style={{ width:40,height:4,borderRadius:9999,background:"rgba(255,255,255,0.20)",margin:"0 auto 16px" }} />
-        <button onClick={onClose} aria-label="Close"
-          style={{ position:"absolute", top:16, right:16, width:32, height:32, borderRadius:"50%",
-            background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.15)", color:"#fff",
-            display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}>
-          <X size={16}/>
-        </button>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function WokwiCard({ Icon, title, desc, pill, image, code }) {
-  const [h, setH] = useState(false);
-  const [imageOpen, setImageOpen] = useState(false);
-  const [codeOpen, setCodeOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    navigator.clipboard?.writeText(code).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-
-  return (
-    <>
-      <div onMouseEnter={()=>setH(true)} onMouseLeave={()=>setH(false)}
-        onClick={() => setImageOpen(true)}
-        className="glass-panel"
-        style={{ borderRadius:32,border:h?"1px solid rgba(232,112,42,0.40)":"1px solid rgba(255,255,255,0.18)",background:h?"rgba(255,255,255,0.12)":"rgba(255,255,255,0.07)",padding:24,backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)",boxShadow:h?"0 8px 32px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.20)":"0 4px 24px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.12)",transition:"all 0.3s",transform:h?"translateY(-4px)":"translateY(0)",cursor:"pointer" }}>
-        <div style={{ width:44,height:44,borderRadius:"50%",background:"rgba(232,112,42,0.15)",color:"#e8702a",display:"flex",alignItems:"center",justifyContent:"center",marginBottom:24 }}><Icon size={20}/></div>
-        <p style={{ fontSize:17,fontWeight:600,letterSpacing:"-0.03em" }}>{title}</p>
-        <p style={{ fontSize:14,color:"rgba(255,255,255,0.60)",lineHeight:1.6,marginTop:12 }}>{desc}</p>
-        <span
-          onClick={(e) => { e.stopPropagation(); setCodeOpen(true); }}
-          style={{ display:"inline-flex",alignItems:"center",gap:6,marginTop:24,fontSize:12,color:"rgba(255,255,255,0.70)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:9999,padding:"4px 12px",cursor:"pointer",transition:"all 0.2s" }}
-          onMouseEnter={e => { e.currentTarget.style.background="rgba(232,112,42,0.15)"; e.currentTarget.style.borderColor="rgba(232,112,42,0.40)"; e.currentTarget.style.color="#e8702a"; }}
-          onMouseLeave={e => { e.currentTarget.style.background="transparent"; e.currentTarget.style.borderColor="rgba(255,255,255,0.15)"; e.currentTarget.style.color="rgba(255,255,255,0.70)"; }}
-        ><Code2 size={11}/> {pill}</span>
-      </div>
-
-      {/* Image modal — 16:9 */}
-      <BottomSheetModal open={imageOpen} onClose={() => setImageOpen(false)}>
-        <h3 style={{ fontSize:20,fontWeight:600,marginBottom:16,paddingRight:36 }}>{title}</h3>
-        <div style={{ width:"100%",aspectRatio:"16/9",borderRadius:16,overflow:"hidden",border:"1px solid rgba(255,255,255,0.10)",background:"#000" }}>
-          <img src={image} alt={title} loading="lazy" decoding="async" style={{ width:"100%",height:"100%",objectFit:"cover",display:"block" }} />
-        </div>
-        <p style={{ fontSize:14,color:"rgba(255,255,255,0.60)",lineHeight:1.6,marginTop:16 }}>{desc}</p>
-      </BottomSheetModal>
-
-      {/* Code modal */}
-      <BottomSheetModal open={codeOpen} onClose={() => setCodeOpen(false)}>
-        <div style={{ display:"flex",alignItems:"center",gap:10,marginBottom:16,paddingRight:36 }}>
-          <div style={{ width:32,height:32,borderRadius:"50%",background:"rgba(232,112,42,0.15)",color:"#e8702a",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0 }}><Cpu size={15}/></div>
-          <h3 style={{ fontSize:18,fontWeight:600 }}>{title} — Wokwi Code</h3>
-        </div>
-        <div style={{ position:"relative" }}>
-          <button onClick={handleCopy}
-            style={{ position:"absolute",top:10,right:10,display:"flex",alignItems:"center",gap:6,fontSize:12,padding:"6px 12px",borderRadius:8,background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",color:"#fff",cursor:"pointer" }}>
-            {copied ? <Check size={13}/> : <Copy size={13}/>} {copied ? "Copied" : "Copy"}
-          </button>
-          <pre style={{ margin:0,padding:"20px 16px",borderRadius:16,background:"rgba(0,0,0,0.45)",border:"1px solid rgba(255,255,255,0.10)",overflowX:"auto",fontSize:13,lineHeight:1.6,color:"rgba(255,255,255,0.85)",fontFamily:"'SFMono-Regular',Consolas,monospace" }}>
-            <code>{code}</code>
-          </pre>
-        </div>
-      </BottomSheetModal>
-    </>
-  );
-}
-
 function PromptsSection() {
   return (
-    <section id="prompts" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}>
-      <div style={{ position:"absolute",bottom:"-8%",right:"-4%",opacity:0.7 }}>
-        <ScrollSpin size={240} reverse variant="orbit" />
-      </div>
-      <div style={{ maxWidth:1152,margin:"0 auto" }}>
-        <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:16 }}>Wokwi Projects</p>
-        <h2 style={{ fontSize:"clamp(32px,5vw,58px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:1,maxWidth:680,marginBottom:16 }}>Circuits & code built on Wokwi.</h2>
-        <p style={{ color:"rgba(255,255,255,0.60)",fontSize:15,lineHeight:1.65,maxWidth:520,marginBottom:48 }}>Embedded systems experiments — simulations, sensors, and automation logic, simulated and tested on wokwi.com.</p>
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:16 }}>
-          {WOKWI_PROJECTS.map(c => <WokwiCard key={c.title} {...c}/>)}
+    <Suspense
+      fallback={
+        <div style={{ height: "100svh", display: "grid", placeItems: "center", color: "#666" }}>
+          Loading Showcase…
         </div>
-      </div>
-    </section>
+      }
+    >
+      <BuildsPromptsShowcase wokwiProjects={WOKWI_PROJECTS} promptItems={CHATGPT_PROMPTS} />
+    </Suspense>
   );
 }
 
@@ -2960,6 +2767,8 @@ Section structure: min-h-screen flex flex-col — navbar at top, content centere
   {
     Icon: Code2,
     title: "Liquid Glass",
+    displayTitle: "Liquid Glass UI",
+    image: "/prompts/liquid-glass-ui.png",
     desc: 'This is a task spec for integrating a pre-built "Liquid Glass" React component (a macOS-style frosted-glass dock/button UI with an SVG distortion filter) into an existing shadcn/Tailwind/TypeScript codebase. It includes the full component code, setup instructions to verify or install shadcn/Tailwind/TypeScript if missing, the exact file paths to copy the code into, required CSS keyframes to add, and a checklist for installing dependencies, sourcing image assets, and using lucide-react icons.',
     pill: "Get Prompt",
     prompt: `You are given a task to integrate an existing React component in the codebase
@@ -3249,117 +3058,22 @@ Steps to integrate
  2. Fill image assets with Unsplash stock images you know exist
  3. Use lucide-react icons for svgs or logos if component requires them`,
   },
+  {
+    Icon: Code2,
+    title: "Liquid Glass Nav Bar",
+    displayTitle: "Liquid Glass Nav Bar",
+    image: "/prompts/liquid-glass-navbar.png",
+    desc: 'Nimbus UI "Waterline" — a reactive WebGL liquid-glass navigation bar where water droplets stretch, split, merge, and ripple across interactive icon scenes on click or cursor movement, with zero dependencies besides React.',
+    pill: "Get Prompt",
+    prompt: LIQUID_GLASS_NAVBAR_PROMPT,
+  },
 ];
-
-function PromptLibraryCard({ Icon, title, desc, pill, prompt }) {
-  const [h, setH] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    navigator.clipboard?.writeText(prompt).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-
-  return (
-    <>
-      <div onMouseEnter={()=>setH(true)} onMouseLeave={()=>setH(false)}
-        onClick={() => setOpen(true)}
-        className="glass-panel"
-        style={{ borderRadius:32,border:h?"1px solid rgba(232,112,42,0.40)":"1px solid rgba(255,255,255,0.18)",background:h?"rgba(255,255,255,0.12)":"rgba(255,255,255,0.07)",padding:24,backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)",boxShadow:h?"0 8px 32px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.20)":"0 4px 24px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.12)",transition:"all 0.3s",transform:h?"translateY(-4px)":"translateY(0)",cursor:"pointer" }}>
-        <div style={{ width:44,height:44,borderRadius:"50%",background:"rgba(232,112,42,0.15)",color:"#e8702a",display:"flex",alignItems:"center",justifyContent:"center",marginBottom:24 }}><Icon size={20}/></div>
-        <p style={{ fontSize:17,fontWeight:600,letterSpacing:"-0.03em" }}>{title}</p>
-        <p style={{ fontSize:14,color:"rgba(255,255,255,0.60)",lineHeight:1.6,marginTop:12 }}>{desc}</p>
-        <span style={{ display:"inline-flex",alignItems:"center",gap:6,marginTop:24,fontSize:12,color:"rgba(255,255,255,0.70)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:9999,padding:"4px 12px" }}>{pill}</span>
-      </div>
-
-      <BottomSheetModal open={open} onClose={() => setOpen(false)}>
-        <h3 style={{ fontSize:20,fontWeight:600,marginBottom:16,paddingRight:36 }}>{title}</h3>
-        <div style={{ position:"relative" }}>
-          <button onClick={handleCopy}
-            style={{ position:"absolute",top:10,right:10,display:"flex",alignItems:"center",gap:6,fontSize:12,padding:"6px 12px",borderRadius:8,background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",color:"#fff",cursor:"pointer" }}>
-            {copied ? <Check size={13}/> : <Copy size={13}/>} {copied ? "Copied" : "Copy"}
-          </button>
-          <pre style={{ margin:0,padding:"20px 16px",borderRadius:16,background:"rgba(0,0,0,0.45)",border:"1px solid rgba(255,255,255,0.10)",overflowX:"auto",whiteSpace:"pre-wrap",fontSize:13,lineHeight:1.7,color:"rgba(255,255,255,0.85)",fontFamily:"'SFMono-Regular',Consolas,monospace" }}>
-            <code>{prompt}</code>
-          </pre>
-        </div>
-        <p style={{ fontSize:13,color:"rgba(255,255,255,0.50)",lineHeight:1.6,marginTop:14 }}>Copy prompt ini lalu paste ke Claude AI.</p>
-      </BottomSheetModal>
-    </>
-  );
-}
-
-function PromptLibrarySection() {
-  return (
-    <section id="prompt-library" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}>
-      <div style={{ position:"absolute",top:"8%",left:"-5%",opacity:0.7 }}>
-        <ScrollSpin size={220} variant="grid" />
-      </div>
-      <div style={{ maxWidth:1152,margin:"0 auto" }}>
-        <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:16 }}>Prompt Library</p>
-        <h2 style={{ fontSize:"clamp(32px,5vw,58px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:1,maxWidth:680,marginBottom:16 }}>Ready-to-use prompts for Claude AI.</h2>
-        <p style={{ color:"rgba(255,255,255,0.60)",fontSize:15,lineHeight:1.65,maxWidth:520,marginBottom:48 }}>Prompt systems yang aku buat sendiri tinggal copy, paste ke Claude AI, langsung jalan.</p>
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:16 }}>
-          {CHATGPT_PROMPTS.map(c => <PromptLibraryCard key={c.title} {...c}/>)}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// ─── Workflow Section ─────────────────────────────────────────────────────────
-const WORKFLOW_STEPS = [
-  { n:1, title:"Idea Mapping",    desc:"Turn raw ideas into structured product directions." },
-  { n:2, title:"Prompt System",   desc:"Create reusable prompts for consistent AI output." },
-  { n:3, title:"Agent Execution", desc:"Use AI agents to research, code, debug, and iterate." },
-  { n:4, title:"Web Build",       desc:"Transform the plan into a working interface or application." },
-  { n:5, title:"Launch & Improve",desc:"Publish, test, refine, and turn it into content or product." },
-];
-
-function WorkflowSection() {
-  return (
-    <section id="workflow" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}>
-      <div style={{ position:"absolute",bottom:"-6%",left:"-4%",opacity:0.85 }}>
-        <ScrollSpin size={260} reverse variant="diamond" />
-      </div>
-      <div style={{ maxWidth:1152,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",gap:64,alignItems:"center" }}>
-        <div>
-          <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:20 }}>AI Workflow</p>
-          <h2 style={{ fontSize:"clamp(30px,4vw,52px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.95,marginBottom:24 }}>
-            From prompt to product, not just <span className="font-playfair">pretty</span> answers.
-          </h2>
-          <p style={{ color:"rgba(255,255,255,0.65)",fontSize:15,lineHeight:1.7,maxWidth:400,marginBottom:32 }}>Zae Labs focuses on using AI as a real execution system: planning the idea, generating the structure, building the interface, and turning the result into publishable digital products.</p>
-          <a href="#prompts" style={{ display:"inline-flex",alignItems:"center",gap:8,background:"#e8702a",color:"#fff",fontSize:14,fontWeight:500,padding:"12px 28px",borderRadius:9999,transition:"all 0.2s" }}
-            onMouseEnter={e => { e.currentTarget.style.background="#d2611f"; e.currentTarget.style.transform="scale(1.03)"; }}
-            onMouseLeave={e => { e.currentTarget.style.background="#e8702a"; e.currentTarget.style.transform="scale(1)"; }}>
-            Explore Workflow <ArrowRight size={16}/>
-          </a>
-        </div>
-        <div className="zae-mobile-flat" style={{ borderRadius:32,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(255,255,255,0.04)",backdropFilter:"blur(12px)",padding:"20px 24px" }}>
-          {WORKFLOW_STEPS.map(({ n, title, desc }, i) => (
-            <div key={n} style={{ display:"flex",gap:16,padding:"16px 0",borderBottom:i<4?"1px solid rgba(255,255,255,0.10)":"none" }}>
-              <div style={{ width:36,height:36,borderRadius:"50%",background:"#fff",color:"#000",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:600,flexShrink:0 }}>{n}</div>
-              <div>
-                <p style={{ fontSize:15,fontWeight:600 }}>{title}</p>
-                <p style={{ fontSize:13,color:"rgba(255,255,255,0.55)",marginTop:4,lineHeight:1.55 }}>{desc}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
 
 // ─── Zae AI Widget (text + voice, pakai Web Speech API bawaan browser) ────────
 // Voice input (STT) & voice output (TTS) jalan penuh di sisi browser (gratis,
 // tanpa API key). Otak jawabannya nyambung ke Gemini lewat serverless function
 // /api/zae-chat (lihat file api/zae-chat.js) — API key Gemini disimpan aman
 // di server (env var GEMINI_API_KEY di Vercel), TIDAK pernah dikirim ke browser.
-const ZAE_LANG = "id-ID";
 const ZAE_CHAT_ENDPOINT = "/api/zae-chat";
 
 async function getZaeAIReply(message, history = []) {
@@ -3378,262 +3092,36 @@ async function getZaeAIReply(message, history = []) {
   }
 }
 
-function ZaeAIAvatar({ state }) {
-  const STATE_COLORS = {
-    idle: "#e8702a",
-    listening: "#4CFFEA",
-    thinking: "#FFB020",
-    speaking: "#e8702a",
-  };
-  const color = STATE_COLORS[state] || "#e8702a";
-  return (
-    <div className="zae-ai-orb" style={{ position:"relative",width:96,height:96,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center" }}>
-      <div style={{ position:"absolute",inset:0,borderRadius:"50%",border:`1.5px dashed ${color}66`,animation: state==="idle" ? "none" : "zaeSpin 3.4s linear infinite" }} />
-      <div style={{ position:"absolute",inset:12,borderRadius:"50%",border:`1px solid ${color}99`,animation: state==="idle" ? "zaePulse 2.4s ease-in-out infinite" : "zaeSpinRev 4.2s linear infinite" }} />
-      <div style={{
-        width: state==="listening" ? 22 : 15, height: state==="listening" ? 22 : 15,
-        borderRadius:"50%", background:color, boxShadow:`0 0 22px ${color}`,
-        transition:"all .25s cubic-bezier(0.16,1,0.3,1)",
-        animation: state==="thinking" ? "zaePulse 0.9s ease-in-out infinite" : "none",
-      }} />
-    </div>
-  );
-}
-
-function ZaeAIWidget() {
-  const [messages, setMessages] = useState([
-    { role:"system", text:"Halo, aku Zae AI. Ketik pesan atau tekan ikon mic buat ngobrol pakai suara." },
-  ]);
-  const [input, setInput] = useState("");
-  const [state, setState] = useState("idle"); // idle | listening | thinking | speaking
-  const [voiceOn, setVoiceOn] = useState(true);
-  const [micSupported, setMicSupported] = useState(true);
-  const recognitionRef = useRef(null);
-  const logRef = useRef(null);
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-  const voiceOnRef = useRef(voiceOn);
-  voiceOnRef.current = voiceOn;
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  const speechIdRef = useRef(0);
-  const handleSendRef = useRef(null);
-
-  useEffect(() => {
-    const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
-    if (!SR) { setMicSupported(false); return; }
-    const rec = new SR();
-    rec.lang = ZAE_LANG;
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (e) => {
-      const text = e.results?.[0]?.[0]?.transcript || "";
-      if (text) handleSendRef.current?.(text);
-    };
-    rec.onerror = () => setState("idle");
-    rec.onend = () => setState((s) => (s === "listening" ? "idle" : s));
-    recognitionRef.current = rec;
-    return () => {
-      try { rec.stop(); } catch (_) {}
-      window.speechSynthesis?.cancel();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [messages]);
-
-  const speak = (text) => {
-    if (!voiceOnRef.current || typeof window === "undefined" || !window.speechSynthesis) { setState("idle"); return; }
-    const id = ++speechIdRef.current;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = ZAE_LANG;
-    const idVoice = window.speechSynthesis.getVoices().find(v => v.lang?.toLowerCase().startsWith("id"));
-    if (idVoice) utter.voice = idVoice;
-    utter.onstart = () => { if (speechIdRef.current === id) setState("speaking"); };
-    utter.onend = () => { if (speechIdRef.current === id) setState("idle"); };
-    utter.onerror = () => { if (speechIdRef.current === id) setState("idle"); };
-    window.speechSynthesis.speak(utter);
-  };
-
-  const handleSend = async (raw) => {
-    const clean = (raw ?? "").trim();
-    if (!clean || stateRef.current === "thinking") return;
-    const historyForContext = messagesRef.current.filter((m) => m.role === "user" || m.role === "assistant");
-    setMessages((m) => [...m, { role:"user", text:clean }]);
-    setInput("");
-    setState("thinking");
-    const reply = await getZaeAIReply(clean, historyForContext);
-    setMessages((m) => [...m, { role:"assistant", text:reply }]);
-    speak(reply);
-  };
-  handleSendRef.current = handleSend;
-
-  const toggleMic = () => {
-    if (!micSupported) return;
-    if (state === "listening") {
-      try { recognitionRef.current?.stop(); } catch (_) {}
-      setState("idle");
-      return;
-    }
-    window.speechSynthesis?.cancel();
-    setState("listening");
-    try { recognitionRef.current?.start(); } catch (_) {}
-  };
-
-  const clearChat = () => setMessages([{ role:"system", text:"Riwayat dibersihkan." }]);
-
-  const stateLabel = { idle:"Siap", listening:"Mendengarkan…", thinking:"Mikir…", speaking:"Ngomong…" }[state];
-
-  return (
-    <div className="zae-ai-shell glass-panel" style={{
-      borderRadius:24, border:"1px solid rgba(255,255,255,0.12)",
-      background:"rgba(255,255,255,0.045)", overflow:"hidden", textAlign:"left",
-      maxWidth:600, width:"100%", margin:"0 auto", boxSizing:"border-box",
-    }}>
-      <div className="zae-ai-avatar-panel" style={{
-        alignItems:"center", justifyContent:"center", gap:10, padding:"26px 14px",
-        background:"rgba(232,112,42,0.06)", borderRight:"1px solid rgba(255,255,255,0.08)",
-      }}>
-        <ZaeAIAvatar state={state} />
-        <div style={{ textAlign: "center" }}>
-          <div style={{ fontSize:13,fontWeight:600 }}>Zae AI</div>
-          <div style={{ fontSize:11,color:"rgba(255,255,255,0.5)" }}>{stateLabel}</div>
-        </div>
-      </div>
-
-      <div className="zae-ai-body" style={{ display:"flex",flexDirection:"column",minHeight:300,maxHeight:360,minWidth:0 }}>
-        <div ref={logRef} className="zae-ai-scroll" style={{ flex:1,overflowY:"auto",overflowX:"hidden",padding:"18px 18px 8px",display:"flex",flexDirection:"column",gap:9,minWidth:0 }}>
-          {messages.map((msg, i) => (
-            <div key={i} className="zae-ai-msg" style={{
-              alignSelf: msg.role==="user" ? "flex-end" : "flex-start",
-              maxWidth:"85%", fontSize:13.5, lineHeight:1.5, padding: msg.role==="system" ? "0" : "9px 13px",
-              borderRadius:14,
-              background: msg.role==="user" ? "#e8702a" : msg.role==="assistant" ? "rgba(255,255,255,0.08)" : "transparent",
-              color: msg.role==="system" ? "rgba(255,255,255,0.4)" : "#fff",
-              fontStyle: msg.role==="system" ? "italic" : "normal",
-              border: msg.role==="assistant" ? "1px solid rgba(255,255,255,0.08)" : "none",
-            }}>
-              {msg.text}
-            </div>
-          ))}
-        </div>
-
-        <div className="zae-ai-input-row" style={{ borderTop:"1px solid rgba(255,255,255,0.08)",padding:"10px 12px",display:"flex",alignItems:"center",gap:7,minWidth:0 }}>
-          <button onClick={toggleMic} disabled={!micSupported}
-            title={micSupported ? "Bicara" : "Browser ini belum dukung input suara"}
-            style={{
-              width:32,height:32,borderRadius:"50%",border:"none",flexShrink:0,
-              cursor: micSupported ? "pointer" : "not-allowed",
-              background: state==="listening" ? "#e8702a" : "rgba(255,255,255,0.08)",
-              color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",
-              opacity: micSupported ? 1 : 0.35,
-            }}>
-            {state==="listening" ? <Mic size={14}/> : <MicOff size={14}/>}
-          </button>
-          <input
-            value={input}
-            onChange={(e)=>setInput(e.target.value)}
-            onKeyDown={(e)=>{ if (e.key==="Enter") handleSend(input); }}
-            placeholder="Ketik pesan…"
-            style={{
-              flex:1,background:"rgba(255,255,255,0.05)",border:"1px solid rgba(255,255,255,0.10)",
-              borderRadius:9999,padding:"9px 14px",fontSize:13,color:"#fff",outline:"none",minWidth:0,
-            }} />
-          <button onClick={()=>handleSend(input)} style={{
-            width:32,height:32,borderRadius:"50%",border:"none",cursor:"pointer",flexShrink:0,
-            background:"#e8702a",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",
-          }}>
-            <Send size={13}/>
-          </button>
-          <button onClick={()=>setVoiceOn(v=>!v)} title="Suara balasan" style={{
-            width:28,height:28,borderRadius:"50%",border:"none",cursor:"pointer",flexShrink:0,background:"transparent",
-            color: voiceOn ? "#e8702a" : "rgba(255,255,255,0.35)",display:"flex",alignItems:"center",justifyContent:"center",
-          }}>
-            {voiceOn ? <Volume2 size={14}/> : <VolumeX size={14}/>}
-          </button>
-          <button onClick={clearChat} title="Bersihkan chat" style={{
-            width:28,height:28,borderRadius:"50%",border:"none",cursor:"pointer",flexShrink:0,background:"transparent",
-            color:"rgba(255,255,255,0.35)",display:"flex",alignItems:"center",justifyContent:"center",
-          }}>
-            <Trash2 size={13}/>
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Final CTA ────────────────────────────────────────────────────────────────
 function CTASection() {
-  const [aiMode, setAiMode] = useState("orb"); // "orb" | "chat"
-
   return (
-    <section id="contact" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"80px clamp(16px,6vw,56px)",boxSizing:"border-box" }}>
-      <div style={{ maxWidth:960,margin:"0 auto" }}>
-        <div className="zae-mobile-flat" style={{ position:"relative",overflow:"hidden",borderRadius:40,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(255,255,255,0.05)",padding:"clamp(28px,7vw,56px) clamp(16px,5vw,56px)",boxSizing:"border-box",textAlign:"center",backdropFilter:"blur(12px)" }}>
-          <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:600,height:300,background:"radial-gradient(ellipse,rgba(232,112,42,0.18) 0%,transparent 70%)",pointerEvents:"none" }} />
-          <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",opacity:0.35 }}>
+    <section id="contact" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"80px clamp(16px,5vw,56px)",boxSizing:"border-box" }}>
+      <div style={{ maxWidth:1152,margin:"0 auto" }}>
+        <div className="zae-mobile-flat" style={{ position:"relative",overflow:"hidden",borderRadius:36,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(255,255,255,0.04)",padding:"clamp(24px,5vw,52px) clamp(10px,3.5vw,44px)",boxSizing:"border-box",textAlign:"center",backdropFilter:"blur(12px)" }}>
+          <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:600,height:300,background:"radial-gradient(ellipse,rgba(232,112,42,0.16) 0%,transparent 70%)",pointerEvents:"none" }} />
+          <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",opacity:0.28,pointerEvents:"none" }}>
             <ScrollSpin size={320} accent="#ffffff" dim={0.5} variant="arc" />
           </div>
-          <p style={{ position:"relative",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:20 }}>
+          <p style={{ position:"relative",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:16 }}>
             <Sparkles size={13}/> Meet Zae AI
           </p>
-          <h2 style={{ position:"relative",fontSize:"clamp(28px,4.4vw,48px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.98,marginBottom:18 }}>
+          <h2 style={{ position:"relative",fontSize:"clamp(28px,4.4vw,48px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.98,marginBottom:14 }}>
             Ngobrol, bukan sekadar <span className="font-playfair">chat.</span>
           </h2>
-          <p style={{ position:"relative",color:"rgba(255,255,255,0.65)",fontSize:16,lineHeight:1.65,maxWidth:480,margin:"0 auto 24px" }}>
-            Asisten AI dari Zae Labs dengan Thinking Orb interaktif. Ketik pertanyaanmu, dan saksikan morphing animasi berpikir real-time.
+          <p style={{ position:"relative",color:"rgba(255,255,255,0.65)",fontSize:15.5,lineHeight:1.65,maxWidth:540,margin:"0 auto 28px" }}>
+            Asisten AI dari Zae Labs dalam satu ruang obrolan lengkap. Tanyakan sesuatu, tulis kode, atau visualisasikan data dengan model AI pilihanmu.
           </p>
 
-          {/* Mode Switcher */}
-          <div style={{ position:"relative",display:"inline-flex",alignItems:"center",background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.1)",borderRadius:9999,padding:4,gap:4,marginBottom:28 }}>
-            <button
-              onClick={() => setAiMode("orb")}
-              style={{
-                background: aiMode === "orb" ? "#e8702a" : "transparent",
-                color: "#fff",
-                border: "none",
-                borderRadius: 9999,
-                padding: "6px 16px",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                transition: "all 0.2s"
-              }}
+          <div style={{ position:"relative",marginBottom:32 }}>
+            <Suspense
+              fallback={
+                <div style={{ height:220,display:"grid",placeItems:"center",borderRadius:24,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(13,14,17,0.45)",color:"rgba(255,255,255,0.5)",fontSize:13 }}>
+                  Loading Zae AI…
+                </div>
+              }
             >
-              ✨ Thinking Orb
-            </button>
-            <button
-              onClick={() => setAiMode("chat")}
-              style={{
-                background: aiMode === "chat" ? "#e8702a" : "transparent",
-                color: "#fff",
-                border: "none",
-                borderRadius: 9999,
-                padding: "6px 16px",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                transition: "all 0.2s"
-              }}
-            >
-              💬 Classic Voice Chat
-            </button>
-          </div>
-
-          <div style={{ position:"relative",marginBottom:36 }}>
-            {aiMode === "orb" ? (
-              <div style={{ position:"relative",minHeight:520,width:"100%",maxWidth:680,margin:"0 auto",borderRadius:28,overflow:"hidden",boxShadow:"0 20px 50px rgba(0,0,0,0.5)" }}>
-                <MorphOrb onSubmit={async (text) => {
-                  const reply = await getZaeAIReply(text);
-                  return reply;
-                }} />
-              </div>
-            ) : (
-              <ZaeAIWidget />
-            )}
+              <ChatView embedded={true} minimal={true} onFallbackReply={getZaeAIReply} />
+            </Suspense>
           </div>
 
           <div style={{ position:"relative",display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"center",gap:12 }}>
@@ -3682,7 +3170,8 @@ function Footer() {
   const socials = SOCIAL_LINKS;
 
   return (
-    <footer style={{ position:"relative",background:"transparent",color:"#fff",padding:"56px clamp(20px, 5vw, 56px) 48px",borderTop:"1px solid rgba(255,255,255,0.08)" }}>
+    <footer className="zae-footer" style={{ position:"relative",background:"transparent",color:"#fff",padding:"56px clamp(20px, 5vw, 56px) 48px",borderTop:"1px solid rgba(255,255,255,0.08)" }}>
+      <style>{`@media(max-width:959px){ .zae-footer{ padding-bottom: 108px !important; } }`}</style>
       <div style={{ maxWidth:1152,margin:"0 auto" }}>
         <div style={{ display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:40,marginBottom:40 }}>
           {/* Left brand */}
@@ -3748,592 +3237,51 @@ function Footer() {
 }
 
 // ─── Intro Loader ─────────────────────────────────────────────────────────────
-// ─── Intro loader illustration ────────────────────────────────────────────
-// Adapted from Uiverse.io by vajion_7943 (floating isometric server/cube),
-// converted from raw SVG to JSX (kebab-case attrs -> camelCase, class -> className)
-// and resized via width/height props instead of the original CSS `zoom` hack.
-function LoaderIllustration({ size = 132 }) {
-  const height = Math.round((size * 578) / 477);
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      fill="none"
-      viewBox="0 0 477 578"
-      height={height}
-      width={size}
-    >
-      <g filter="url(#loader-filter0-i)">
-        <path
-          fill="#E9E9E9"
-          d="M235.036 304.223C236.949 303.118 240.051 303.118 241.964 304.223L470.072 435.921C473.898 438.13 473.898 441.712 470.072 443.921L247.16 572.619C242.377 575.38 234.623 575.38 229.84 572.619L6.92817 443.921C3.10183 441.712 3.10184 438.13 6.92817 435.921L235.036 304.223Z"
-        ></path>
-      </g>
-      <path
-        stroke="white"
-        d="M235.469 304.473C237.143 303.506 239.857 303.506 241.531 304.473L469.639 436.171C473.226 438.242 473.226 441.6 469.639 443.671L246.727 572.369C242.183 574.992 234.817 574.992 230.273 572.369L7.36118 443.671C3.77399 441.6 3.774 438.242 7.36119 436.171L235.469 304.473Z"
-      ></path>
-      <path
-        stroke="white"
-        fill="#C3CADC"
-        d="M234.722 321.071C236.396 320.105 239.111 320.105 240.785 321.071L439.477 435.786C443.064 437.857 443.064 441.215 439.477 443.286L240.785 558.001C239.111 558.967 236.396 558.967 234.722 558.001L36.0304 443.286C32.4432 441.215 32.4432 437.857 36.0304 435.786L234.722 321.071Z"
-      ></path>
-      <path
-        fill="#4054B2"
-        d="M234.521 366.089C236.434 364.985 239.536 364.985 241.449 366.089L406.439 461.346L241.247 556.72C239.333 557.825 236.231 557.825 234.318 556.72L69.3281 461.463L234.521 366.089Z"
-      ></path>
-      <path
-        fill="#30439B"
-        d="M237.985 364.089L237.984 556.972C236.144 556.941 235.082 556.717 233.13 556.043L69.3283 461.463L237.985 364.089Z"
-      ></path>
-      <path
-        fill="url(#loader-paint0)"
-        d="M36.2146 117.174L237.658 0.435217V368.615C236.541 368.598 235.686 368.977 233.885 370.124L73.1836 463.678L39.2096 444.075C37.0838 442.229 36.285 440.981 36.2146 438.027V117.174Z"
-        className="loader-layer-pared"
-      ></path>
-      <path
-        fill="url(#loader-paint1)"
-        d="M439.1 116.303L237.657 0.435568V368.616C238.971 368.585 239.822 369.013 241.43 370.135L403.64 462.925L436.128 444.089C437.832 442.715 438.975 441.147 439.1 439.536V116.303Z"
-        className="loader-layer-pared"
-      ></path>
-      <path
-        fill="#27C6FD"
-        d="M64.5447 181.554H67.5626V186.835L64.5447 188.344V181.554Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#138EB9"
-        d="M88.3522 374.347L232.415 457.522C234.202 458.405 234.866 458.629 236.335 458.71V468.291C235.356 468.291 234.086 468.212 232.415 467.275L88.3522 384.1C86.3339 382.882 85.496 382.098 85.4707 380.198V370.428L88.3522 374.347Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#138EB9"
-        d="M384.318 374.445L240.254 457.62C238.914 458.385 238.295 458.629 236.335 458.71V468.291C237.315 468.291 238.704 468.211 240.236 467.274L384.318 384.198C386.457 383.091 387.151 382.244 387.258 380.228V370.917C386.768 372.387 386.21 373.295 384.318 374.445Z"
-        className="loader-float"
-      ></path>
-      <path
-        stroke="url(#loader-paint3)"
-        fill="url(#loader-paint2)"
-        d="M240.452 226.082L408.617 323.172C412.703 325.531 412.703 329.355 408.617 331.713L240.452 428.803C238.545 429.904 235.455 429.904 233.548 428.803L65.3832 331.713C61.298 329.355 61.298 325.531 65.3832 323.172L233.548 226.082C235.455 224.982 238.545 224.982 240.452 226.082Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#5B6CA2"
-        d="M408.896 332.123L241.489 428.775C240.013 429.68 238.557 430.033 236.934 430.033V464.518C238.904 464.518 239.366 464.169 241.489 463.233L408.896 366.58C411.372 365.292 412.125 363.262 412.312 361.317C412.312 361.317 412.312 326.583 412.312 327.722C412.312 328.86 411.42 330.514 408.896 332.123Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#6879AF"
-        d="M240.92 429.077L255.155 420.857V432.434L251.511 439.064V457.432L241.489 463.242C240.116 463.858 239.141 464.518 236.934 464.518V430.024C238.695 430.024 239.862 429.701 240.92 429.077Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="url(#loader-paint4)"
-        d="M65.084 331.984L232.379 428.571C233.882 429.619 235.101 430.005 236.934 430.005V464.523C234.656 464.523 234.285 464.215 232.379 463.214L65.084 366.442C62.4898 365 61.6417 362.992 61.6699 361.29V327.125C61.6899 329.24 62.4474 330.307 65.084 331.984Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M400.199 361.032C403.195 359.302 405.623 355.096 405.623 351.637C405.623 348.177 403.195 346.775 400.199 348.505C397.203 350.235 394.775 354.441 394.775 357.9C394.775 361.359 397.203 362.762 400.199 361.032Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M221.404 446.444C224.4 448.174 226.828 446.771 226.828 443.312C226.828 439.853 224.4 435.646 221.404 433.917C218.408 432.187 215.979 433.589 215.979 437.049C215.979 440.508 218.408 444.714 221.404 446.444Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#494F76"
-        d="M102.895 359.589L97.9976 356.762V380.07L102.895 382.897V359.589Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M102.895 359.619L98.3394 356.989V379.854L102.895 382.484V359.619Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#494F76"
-        d="M78.9793 345.923L74.0823 343.096V366.37L78.9793 369.198V345.923Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#494F76"
-        d="M86.9512 350.478L82.0542 347.651V370.959L86.9512 373.787V350.478Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#494F76"
-        d="M94.9229 355.034L90.0259 352.206V375.515L94.9229 378.342V355.034Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M86.951 350.509L82.3958 347.879V370.743L86.951 373.373V350.509Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M94.9227 355.064L90.3674 352.434V375.299L94.9227 377.929V355.064Z"
-        className="loader-strobe"
-      ></path>
-      <path
-        fill="#313654"
-        d="M78.9794 345.954L74.4241 343.324V366.188L78.9794 368.818V345.954Z"
-        className="loader-strobe"
-      ></path>
-      <path
-        fill="#333B5F"
-        d="M221.859 446.444C224.855 448.174 227.284 446.771 227.284 443.312C227.284 439.853 224.855 435.646 221.859 433.917C218.863 432.187 216.435 433.589 216.435 437.049C216.435 440.508 218.863 444.714 221.859 446.444Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#333B5F"
-        d="M399.516 361.032C402.511 359.302 404.94 355.096 404.94 351.637C404.94 348.177 402.511 346.775 399.516 348.505C396.52 350.235 394.091 354.441 394.091 357.9C394.091 361.359 396.52 362.762 399.516 361.032Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#27C6FD"
-        d="M88.3522 317.406L232.415 400.581C234.202 401.464 234.866 401.688 236.335 401.769V411.35C235.356 411.35 234.086 411.271 232.415 410.334L88.3522 327.159C86.3339 325.941 85.496 325.157 85.4707 323.256V313.486L88.3522 317.406Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#27C6FD"
-        d="M384.318 317.504L240.254 400.679C238.914 401.444 238.295 401.688 236.335 401.769V411.35C237.315 411.35 238.704 411.27 240.236 410.333L384.318 327.257C386.457 326.15 387.151 325.303 387.258 323.287V313.976C386.768 315.446 386.21 316.354 384.318 317.504Z"
-        className="loader-float"
-      ></path>
-      <path
-        stroke="url(#loader-paint6)"
-        fill="url(#loader-paint5)"
-        d="M240.452 169.141L408.617 266.231C412.703 268.59 412.703 272.414 408.617 274.772L240.452 371.862C238.545 372.962 235.455 372.962 233.548 371.862L65.3832 274.772C61.298 272.414 61.298 268.59 65.3832 266.231L233.548 169.141C235.455 168.04 238.545 168.04 240.452 169.141Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#5B6CA2"
-        d="M408.896 275.182L241.489 371.834C240.013 372.739 238.557 373.092 236.934 373.092V407.577C238.904 407.577 239.366 407.229 241.489 406.292L408.896 309.64C411.372 308.352 412.125 306.321 412.312 304.376C412.312 304.376 412.312 269.642 412.312 270.781C412.312 271.92 411.42 273.573 408.896 275.182Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#6879AF"
-        d="M240.92 372.135L255.155 363.915V375.493L251.511 382.123V400.491L241.489 406.3C240.116 406.916 239.141 407.577 236.934 407.577V373.083C238.695 373.083 239.862 372.759 240.92 372.135Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="url(#loader-paint7)"
-        d="M65.084 275.043L232.379 371.63C233.882 372.678 235.101 373.064 236.934 373.064V407.582C234.656 407.582 234.285 407.274 232.379 406.273L65.084 309.501C62.4898 308.059 61.6417 306.051 61.6699 304.349V270.184C61.6899 272.299 62.4474 273.366 65.084 275.043Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M400.199 304.091C403.195 302.362 405.623 298.155 405.623 294.696C405.623 291.237 403.195 289.835 400.199 291.564C397.203 293.294 394.775 297.5 394.775 300.959C394.775 304.419 397.203 305.821 400.199 304.091Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M221.404 389.503C224.4 391.232 226.828 389.83 226.828 386.371C226.828 382.912 224.4 378.705 221.404 376.976C218.408 375.246 215.979 376.648 215.979 380.107C215.979 383.567 218.408 387.773 221.404 389.503Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#494F76"
-        d="M102.553 301.281L97.656 298.454V321.762L102.553 324.59V301.281Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M102.553 301.312L97.9976 298.682V321.546L102.553 324.176V301.312Z"
-        className="loader-strobe"
-      ></path>
-      <path
-        fill="#494F76"
-        d="M78.6377 287.615L73.7407 284.788V308.063L78.6377 310.89V287.615Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#494F76"
-        d="M86.6094 292.171L81.7124 289.343V312.652L86.6094 315.479V292.171Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#494F76"
-        d="M94.5811 296.726L89.6841 293.899V317.207L94.5811 320.034V296.726Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M86.6095 292.201L82.0542 289.571V312.436L86.6095 315.066V292.201Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M94.5812 296.756L90.0259 294.126V316.991L94.5812 319.621V296.756Z"
-        className="loader-strobe-v2"
-      ></path>
-      <path
-        fill="#313654"
-        d="M78.6376 287.646L74.0823 285.016V307.88L78.6376 310.51V287.646Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#333B5F"
-        d="M221.859 389.503C224.855 391.232 227.284 389.83 227.284 386.371C227.284 382.912 224.855 378.705 221.859 376.976C218.863 375.246 216.435 376.648 216.435 380.107C216.435 383.567 218.863 387.773 221.859 389.503Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#333B5F"
-        d="M399.516 304.091C402.511 302.362 404.94 298.155 404.94 294.696C404.94 291.237 402.511 289.835 399.516 291.564C396.52 293.294 394.091 297.5 394.091 300.959C394.091 304.419 396.52 305.821 399.516 304.091Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#27C6FD"
-        d="M89.4907 214.912L233.554 298.087C235.341 298.97 236.003 299.194 237.474 299.275V308.856C236.494 308.856 235.223 308.777 233.554 307.84L89.4907 224.665C87.4726 223.447 86.6347 222.663 86.6094 220.762V210.993L89.4907 214.912Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#27C6FD"
-        d="M385.457 215.01L241.393 298.185C240.053 298.951 239.434 299.194 237.474 299.275V308.856C238.454 308.856 239.844 308.776 241.375 307.839L385.457 224.763C387.597 223.656 388.29 222.809 388.397 220.793V211.482C387.907 212.953 387.349 213.86 385.457 215.01Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="url(#loader-paint8)"
-        d="M66.1102 196.477L233.517 293.129C235.593 294.154 236.364 294.416 238.073 294.509V305.642C236.934 305.642 235.458 305.551 233.517 304.463L66.1102 207.81C63.7651 206.394 62.7914 205.483 62.762 203.275V191.922L66.1102 196.477Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#5B6CA2"
-        d="M410.101 196.591L242.694 293.243C241.135 294.132 240.35 294.375 238.073 294.468V305.643C239.211 305.643 240.892 305.55 242.671 304.46L410.101 207.923C412.587 206.638 413.392 205.653 413.517 203.31V192.491C412.948 194.199 412.3 195.254 410.101 196.591Z"
-        className="loader-float"
-      ></path>
-      <path
-        stroke="url(#loader-paint10)"
-        fill="url(#loader-paint9)"
-        d="M241.59 90.5623L409.756 187.652C413.842 190.011 413.842 193.835 409.756 196.194L241.59 293.284C239.684 294.384 236.593 294.384 234.687 293.284L66.5219 196.194C62.4367 193.835 62.4367 190.011 66.5219 187.652L234.687 90.5623C236.593 89.4616 239.684 89.4616 241.59 90.5623Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M89.0427 195.334C92.0385 197.063 96.8956 197.063 99.8914 195.334C102.887 193.604 102.887 190.8 99.8914 189.07C96.8956 187.341 92.0385 187.341 89.0427 189.07C86.0469 190.8 86.0469 193.604 89.0427 195.334Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M231.396 111.061C234.391 112.791 239.249 112.791 242.244 111.061C245.24 109.331 245.24 106.527 242.244 104.798C239.249 103.068 234.391 103.068 231.396 104.798C228.4 106.527 228.4 109.331 231.396 111.061Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M374.887 194.195C377.883 195.925 382.74 195.925 385.736 194.195C388.732 192.465 388.732 189.661 385.736 187.932C382.74 186.202 377.883 186.202 374.887 187.932C371.891 189.661 371.891 192.465 374.887 194.195Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M231.396 279.607C234.391 281.336 239.249 281.336 242.244 279.607C245.24 277.877 245.24 275.073 242.244 273.343C239.249 271.613 234.391 271.613 231.396 273.343C228.4 275.073 228.4 277.877 231.396 279.607Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#333B5F"
-        d="M232.109 279.607C235.104 281.336 239.962 281.336 242.957 279.607C245.953 277.877 245.953 275.073 242.957 273.343C239.962 271.613 235.104 271.613 232.109 273.343C229.113 275.073 229.113 277.877 232.109 279.607Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#333B5F"
-        d="M89.7563 195.334C92.7521 197.063 97.6092 197.063 100.605 195.334C103.601 193.604 103.601 190.8 100.605 189.07C97.6092 187.341 92.7521 187.341 89.7563 189.07C86.7605 190.8 86.7605 193.604 89.7563 195.334Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#333B5F"
-        d="M232.109 111.061C235.104 112.791 239.962 112.791 242.957 111.061C245.953 109.331 245.953 106.527 242.957 104.798C239.962 103.068 235.104 103.068 232.109 104.798C229.113 106.527 229.113 109.331 232.109 111.061Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#333B5F"
-        d="M375.6 194.195C378.595 195.925 383.453 195.925 386.448 194.195C389.444 192.465 389.444 189.661 386.448 187.932C383.453 186.202 378.595 186.202 375.6 187.932C372.604 189.661 372.604 192.465 375.6 194.195Z"
-        className="loader-float"
-      ></path>
-      <path
-        stroke="#313654"
-        d="M371.315 166.009L354.094 176.748C351.92 178.337 350.677 179.595 350.677 181.872L351.247 196.108C351.412 198.824 350.734 200.095 347.83 201.802L251.03 257.603C248.955 258.968 247.598 259.356 244.767 259.312L215.727 258.743C212.711 258.605 211.233 259.005 208.894 260.45L193.659 269.072"
-        className="loader-float"
-      ></path>
-      <path
-        stroke="#313654"
-        d="M345.691 151.204L328.328 161.374C326.154 162.963 324.911 164.221 324.911 166.498L325.481 180.734C325.646 183.45 324.968 184.721 322.064 186.428L225.264 242.229C223.19 243.594 221.832 243.982 219.001 243.938L189.961 243.369C186.946 243.231 185.468 243.631 183.128 245.076L167.124 253.698"
-        className="loader-float"
-      ></path>
-      <path
-        stroke="#313654"
-        d="M105.482 218.098L122.697 207.363C124.87 205.773 126.111 204.516 126.111 202.24L125.537 188.007C125.371 185.291 126.048 184.02 128.951 182.314L225.715 126.533C227.788 125.17 229.146 124.782 231.976 124.825L261.012 125.398C264.026 125.535 265.503 125.136 267.842 123.691L283.072 115.072"
-        className="loader-float"
-      ></path>
-      <path
-        stroke="#313654"
-        d="M131.121 232.893L148.482 222.725C150.656 221.136 151.898 219.879 151.898 217.601L151.327 203.367C151.162 200.65 151.839 199.379 154.743 197.673L251.531 141.878C253.605 140.514 254.962 140.126 257.794 140.17L286.832 140.74C289.847 140.878 291.325 140.478 293.664 139.032L309.667 130.412"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M327.961 242.79L301.907 227.748L300.673 228.46L326.727 243.503L327.961 242.79Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M354.625 227.426L328.56 212.377L327.326 213.09L353.392 228.139L354.625 227.426Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M300.864 258.519L274.707 243.417L273.474 244.129L299.631 259.231L300.864 258.519Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M176.498 155.101L150.21 139.924L148.977 140.636L175.264 155.813L176.498 155.101Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M193.703 145.191L167.388 129.998L166.154 130.711L192.469 145.903L193.703 145.191Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#313654"
-        d="M158.333 165.69L131.974 150.472L130.74 151.184L157.099 166.402L158.333 165.69Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="#20273A"
-        d="M232.079 135.83C234.258 134.573 237.79 134.573 239.969 135.83L329.717 187.647C334.074 190.163 334.074 194.242 329.717 196.757L239.969 248.574C237.79 249.832 234.258 249.832 232.079 248.574L142.33 196.757C137.972 194.242 137.972 190.163 142.33 187.647L232.079 135.83Z"
-        className="loader-float"
-      ></path>
-      <path
-        fill="url(#loader-paint11)"
-        d="M234.357 135.83C236.535 134.573 240.068 134.573 242.246 135.83L331.995 187.647C336.352 190.163 336.352 194.242 331.995 196.757L242.246 248.574C240.068 249.832 236.535 249.832 234.357 248.574L144.608 196.757C140.25 194.242 140.25 190.163 144.608 187.647L234.357 135.83Z"
-        className="loader-float"
-      ></path>
-      <path
-        strokeWidth="3"
-        stroke="#27C6FD"
-        d="M380.667 192.117V181.97C380.667 179.719 383.055 178.27 385.052 179.309L409.985 192.282C410.978 192.799 411.601 193.825 411.601 194.943V301.113C411.601 302.642 409.953 303.606 408.62 302.856L399.529 297.742"
-        className="loader-after loader-float"
-      ></path>
-      <path
-        strokeWidth="3"
-        stroke="#27C6FD"
-        d="M94.7234 192.117V180.306C94.7234 179.214 94.1301 178.208 93.1744 177.68L70.5046 165.152C68.5052 164.047 66.0536 165.493 66.0536 167.778V185.326"
-        className="loader-float"
-      ></path>
-      <ellipse fill="#27C6FD" ry="1.50894" rx="1.50894" cy="192.117" cx="380.667" className="loader-float"></ellipse>
-      <ellipse fill="#27C6FD" ry="1.50894" rx="1.50894" cy="192.117" cx="94.7235" className="loader-float"></ellipse>
-      <ellipse fill="#27C6FD" ry="1.50894" rx="1.50894" cy="297.742" cx="399.529" className="loader-float"></ellipse>
-      <ellipse fill="#27C6FD" ry="1.50894" rx="1.50894" cy="383.751" cx="221.474" className="loader-float"></ellipse>
-      <ellipse fill="#27C6FD" ry="1.50894" rx="1.50894" cy="439.583" cx="221.474" className="loader-float"></ellipse>
-      <path
-        strokeWidth="3"
-        stroke="#27C6FD"
-        d="M221.474 383.752L211.746 388.941C210.768 389.462 210.157 390.48 210.157 391.588V444.34C210.157 445.108 210.988 445.589 211.654 445.208L221.474 439.583"
-        className="loader-float"
-      ></path>
-      <path
-        fill="url(#loader-paint13)"
-        d="M237.376 236.074L36 119.684V439.512C36.0957 441.966 36.7214 443.179 39.0056 445.021L200.082 538.547L231.362 556.441C233.801 557.806 235.868 558.222 237.376 558.328V236.074Z"
-        className="loader-layer-pared"
-      ></path>
-      <defs>
-        <linearGradient
-          gradientUnits="userSpaceOnUse"
-          y2="556.454"
-          x2="438.984"
-          y1="235.918"
-          x1="237.376"
-          id="loader-paint13"
-        >
-          <stop style={{ stopColor: "#4457b3", stopOpacity: 0 }} offset="10%"></stop>
-          <stop style={{ stopColor: "#4457b3", stopOpacity: 1 }} offset="100%"></stop>
-        </linearGradient>
-      </defs>
-      <path
-        fill="url(#loader-paint13)"
-        d="M237.376 235.918L438.984 119.576V439.398C439.118 441.699 438.452 442.938 435.975 444.906L274.712 538.539L243.397 556.454C240.955 557.821 238.886 558.23 237.376 558.336V235.918Z"
-        className="loader-gradient-anim loader-layer-pared"
-      ></path>
-      <defs>
-        <filter
-          colorInterpolationFilters="sRGB"
-          filterUnits="userSpaceOnUse"
-          height="275.295"
-          width="468.883"
-          y="303.394"
-          x="4.05835"
-          id="loader-filter0-i"
-        >
-          <feFlood result="BackgroundImageFix" floodOpacity="0"></feFlood>
-          <feBlend result="shape" in2="BackgroundImageFix" in="SourceGraphic" mode="normal"></feBlend>
-          <feColorMatrix
-            result="hardAlpha"
-            values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"
-            type="matrix"
-            in="SourceAlpha"
-          ></feColorMatrix>
-          <feOffset dy="4"></feOffset>
-          <feGaussianBlur stdDeviation="2"></feGaussianBlur>
-          <feComposite k3="1" k2="-1" operator="arithmetic" in2="hardAlpha"></feComposite>
-          <feColorMatrix values="0 0 0 0 0.220833 0 0 0 0 0.220833 0 0 0 0 0.220833 0 0 0 1 0" type="matrix"></feColorMatrix>
-          <feBlend result="effect1_innerShadow_163_1030" in2="shape" mode="normal"></feBlend>
-        </filter>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="336.055" x2="294.366" y1="60.1113" x1="135.05" id="loader-paint0">
-          <stop stopOpacity="0.01" stopColor="white" offset="0.305"></stop>
-          <stop stopColor="#4054B2" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="335.208" x2="180.935" y1="59.2405" x1="340.265" id="loader-paint1">
-          <stop stopOpacity="0.01" stopColor="white" offset="0.305"></stop>
-          <stop stopColor="#4054B2" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="420.619" x2="88.5367" y1="327.152" x1="412.313" id="loader-paint2">
-          <stop stopColor="#313654"></stop>
-          <stop stopColor="#313654" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="211.092" x2="168.239" y1="426.799" x1="236.934" id="loader-paint3">
-          <stop stopColor="#7281B8"></stop>
-          <stop stopColor="#333952" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="349.241" x2="232.379" y1="349.241" x1="65.0839" id="loader-paint4">
-          <stop stopColor="#7281B8"></stop>
-          <stop stopColor="#5D6EA4" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="363.678" x2="88.5367" y1="270.211" x1="412.313" id="loader-paint5">
-          <stop stopColor="#313654"></stop>
-          <stop stopColor="#313654" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="154.15" x2="168.239" y1="369.858" x1="236.934" id="loader-paint6">
-          <stop stopColor="#7281B8"></stop>
-          <stop stopColor="#333952" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="292.3" x2="232.379" y1="292.3" x1="65.0839" id="loader-paint7">
-          <stop stopColor="#7281B8"></stop>
-          <stop stopColor="#5D6EA4" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="198.899" x2="238.073" y1="198.899" x1="62.762" id="loader-paint8">
-          <stop stopColor="#7382B9"></stop>
-          <stop stopColor="#5D6EA4" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="191.599" x2="67.1602" y1="191.633" x1="413.451" id="loader-paint9">
-          <stop stopColor="#5F6E99"></stop>
-          <stop stopColor="#465282" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="191.599" x2="63.6601" y1="191.599" x1="417.16" id="loader-paint10">
-          <stop stopColor="#7281B8"></stop>
-          <stop stopColor="#333952" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="243.221" x2="156.734" y1="191.633" x1="335.442" id="loader-paint11">
-          <stop stopColor="#313654"></stop>
-          <stop stopColor="#313654" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="421.983" x2="-1.9283" y1="179.292" x1="138.189" id="loader-paint12">
-          <stop stopOpacity="0.01" stopColor="white" offset="0.305"></stop>
-          <stop stopColor="#4054B2" offset="1"></stop>
-        </linearGradient>
-      </defs>
-    </svg>
-  );
-}
+const ZAE_PRELOADER_PALETTE = {
+  background: "#06060a",
+  blue: "#b3261e",
+  violet: "#ff6a1a",
+  magenta: "#ffb02e",
+  cyan: "#fff1c2",
+  gold: "#ffd36b",
+};
 
 function IntroLoader({ onDone }) {
-  const [phase, setPhase] = useState("blank"); // blank -> in -> hold -> exit
-  const [progress, setProgress] = useState(0);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
 
   useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const t1 = setTimeout(() => setPhase("in"), 300);
-    const t2 = setTimeout(() => setPhase("hold"), 3100);
-    const t3 = setTimeout(() => {
-      setPhase("exit");
-      document.body.style.overflow = "";
-      requestAnimationFrame(() => ScrollTrigger.refresh());
-    }, 3600);
-    const t4 = setTimeout(() => {
-      document.body.style.overflow = "";
-      onDoneRef.current?.();
-    }, 4500);
-
-    let raf;
-    const duration = 2800;
-    const progressStart = setTimeout(() => {
-      const start = performance.now();
-      const tick = (now) => {
-        const elapsed = now - start;
-        const pct = Math.min(100, Math.round((elapsed / duration) * 100));
-        setProgress(pct);
-        if (pct < 100) raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
-    }, 300);
-
     return () => {
-      document.body.style.overflow = "";
-      clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(t4);
-      clearTimeout(progressStart);
-      if (raf) cancelAnimationFrame(raf);
+      document.body.style.overflow = previousOverflow;
     };
   }, []);
 
+  const handleComplete = () => {
+    document.body.style.overflow = "";
+    onDoneRef.current?.();
+  };
+
   return (
-    <div style={{
-      position:"fixed", inset:0, zIndex:9999,
-      background:"#000",
-      display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:24,
-      opacity: phase === "exit" ? 0 : 1,
-      transform: phase === "exit" ? "scale(1.045)" : "scale(1)",
-      filter: phase === "exit" ? "blur(8px)" : "blur(0px)",
-      willChange: "opacity, transform",
-      transition:"opacity 0.9s cubic-bezier(0.16,1,0.3,1), transform 0.9s cubic-bezier(0.16,1,0.3,1), filter 0.9s ease",
-      pointerEvents: phase === "exit" ? "none" : "auto",
-    }}>
-      {/* Loader illustration */}
-      <div style={{
-        opacity: phase === "blank" ? 0 : 1,
-        transform: phase === "blank" ? "translateY(6px) scale(0.85)" : "translateY(0) scale(1)",
-        transition:"opacity 0.6s ease, transform 0.6s cubic-bezier(0.16,1,0.3,1)",
-      }}>
-        <LoaderIllustration size={130} />
-      </div>
-
-      {/* Wordmark */}
-      <span style={{
-        color:"#fff",
-        fontFamily:"'Inter',sans-serif",
-        fontSize:"clamp(18px,2.8vw,26px)",
-        fontWeight:600,
-        whiteSpace:"nowrap",
-        opacity: phase === "blank" ? 0 : 1,
-        letterSpacing: phase === "blank" ? "0.04em" : "0.42em",
-        transition:"opacity 0.85s ease 0.1s, letter-spacing 1.5s cubic-bezier(0.16,1,0.3,1) 0.1s",
-      }}>
-        ZAE LABS
-      </span>
-
-      {/* Progress bar */}
-      <div style={{
-        width:130, height:1, background:"rgba(255,255,255,0.12)", position:"relative", overflow:"hidden",
-        opacity: phase === "blank" ? 0 : 1,
-        transition:"opacity 0.6s ease 0.35s",
-      }}>
-        <div style={{
-          position:"absolute", left:0, top:0, height:"100%",
-          width:`${progress}%`,
-          background:"#e8702a",
-          transition:"width 0.15s linear",
-        }} />
-      </div>
-
-      {/* Percentage counter */}
-      <span style={{
-        fontSize:11, letterSpacing:"0.15em", color:"rgba(255,255,255,0.35)",
-        fontVariantNumeric:"tabular-nums",
-        opacity: phase === "blank" ? 0 : 1,
-        transition:"opacity 0.6s ease 0.35s",
-      }}>
-        {String(progress).padStart(2,"0")}%
-      </span>
+    <div style={{ position: "fixed", inset: 0, zIndex: 9999, pointerEvents: "none" }}>
+      <PrismCometPreloader
+        overlay
+        word=""
+        caption=""
+        showHint={false}
+        hud
+        grid={false}
+        className="zae-transition"
+        palette={ZAE_PRELOADER_PALETTE}
+        speed={1.4}
+        durationMs={3400}
+        igniteMs={1750}
+        holdMs={0}
+        liftMs={700}
+        fontFamily="'Inter', sans-serif"
+        onComplete={handleComplete}
+      />
     </div>
   );
 }
@@ -4528,22 +3476,19 @@ export default function App() {
       <style>{GLOBAL_CSS}</style>
       {!introDone && <IntroLoader onDone={() => setIntroDone(true)} />}
       <AmbientBackdrop />
+      <GalaxyBackdrop />
       <Nav unlocked={unlocked} />
       <div ref={pageRef} style={{ position:"relative",zIndex:1,minHeight:"100vh",background:"transparent",letterSpacing:"-0.02em",fontFamily:"'Inter',sans-serif" }}>
         <HeroSection unlocked={unlocked} setUnlocked={setUnlocked} />
         <PortfolioHero />
-        <AboutSection />
         <ExperienceSection />
         <CertificationsSection />
         <GalleryScrollSection />
         <ToolsSection />
         <PromptsSection />
-        <PromptLibrarySection />
-        <WorkflowSection />
         <CTASection />
         <Footer />
       </div>
-      <IPhoneNavBar />
     </>
   );
 }

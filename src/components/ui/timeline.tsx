@@ -2,13 +2,13 @@
 "use client";
 
 import {
-  type CSSProperties,
   useLayoutEffect,
   useRef,
   useMemo,
 } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import TemporalLoom from "@/components/ui/temporal-loom";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -143,15 +143,12 @@ export default function Timeline({
   mutedTextColor = "rgba(255, 255, 255, 0.65)",
   activeColor = "#e8702a",
   backgroundColor = "#000000",
-  imageUrl = "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80",
-  imageAlt = "Modern technology and engineering workspace",
   topItems = defaultTopJourneyData,
   bottomItems = defaultBottomJourneyData,
 }: TimelineProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const wholeSliderRef = useRef<HTMLDivElement>(null);
 
-  // Memoize sorted chronological items so reference doesn't change on re-render
   const chronologicalItems = useMemo(() => {
     return [...topItems, ...bottomItems].sort((a, b) => {
       const yearDiff = Number(a.year) - Number(b.year);
@@ -166,6 +163,33 @@ export default function Timeline({
     const section = sectionRef.current;
     const slider = wholeSliderRef.current;
     if (!section || !slider) return;
+
+    const stepNodes = Array.from(
+      section.querySelectorAll<HTMLElement>("[data-timeline-step]")
+    );
+    const totalSteps = Math.max(1, stepNodes.length);
+
+    const beamTrack = section.querySelector<HTMLElement>(".timeline-beam-track");
+    const progressFill = section.querySelector<HTMLElement>(".timeline-progress-fill");
+    const progressTip = section.querySelector<HTMLElement>(".timeline-progress-tip");
+
+    const syncSteps = (progress: number) => {
+      for (let i = 0; i < stepNodes.length; i++) {
+        const threshold = (i + 0.35) / (totalSteps + 0.35);
+        const lit = progress >= threshold;
+        stepNodes[i].classList.toggle("is-lit", lit);
+      }
+      if (beamTrack && progressFill && progressTip) {
+        const w = Math.max(1, beamTrack.offsetWidth);
+        const isNarrow = window.innerWidth < 640;
+        const startPx = isNarrow ? 145 : 318;
+        const beamPx = startPx + Math.min(1, Math.max(0, progress)) * (w - startPx + 40);
+        const scale = Math.min(1, Math.max(0, beamPx / w));
+        progressFill.style.transform = `scaleX(${scale.toFixed(4)})`;
+        progressTip.style.transform = `translate3d(${beamPx.toFixed(1)}px, -50%, 0)`;
+      }
+    };
+    syncSteps(0);
 
     const getScrollDistance = () => {
       const extraPad = window.innerWidth < 600 ? 60 : 140;
@@ -184,10 +208,12 @@ export default function Timeline({
         scrub: isTouchOrNarrow ? 0.2 : 0.5,
         anticipatePin: 1,
         invalidateOnRefresh: true,
+        onUpdate: (self) => syncSteps(self.progress),
+        onRefresh: (self) => syncSteps(self.progress),
       },
     });
 
-    // 1. Geser ke samping secara horizontal saat di-scroll
+    // 1. Scroll the entire Loom + Experience track horizontally on vertical scroll
     tl.to(
       slider,
       {
@@ -198,31 +224,35 @@ export default function Timeline({
       0
     );
 
-    // 2. Animate central progress line (GPU-composited scaleX)
-    tl.fromTo(
-      ".timeline-progress-line",
-      { scaleX: 0 },
-      {
-        scaleX: 1,
-        ease: "none",
-        force3D: true,
-      },
-      0
-    );
-
     let refreshTimer: number | null = null;
     let pendingRefresh = false;
+    let lastTrackW = slider.scrollWidth;
+    let lastViewW = window.innerWidth;
     const scheduleRefresh = () => {
       if ((window as unknown as { __zaeNavScrolling?: boolean }).__zaeNavScrolling) {
         pendingRefresh = true;
         return;
       }
+      const nextTrackW = slider.scrollWidth;
+      const nextViewW = window.innerWidth;
+      if (Math.abs(nextTrackW - lastTrackW) < 2 && nextViewW === lastViewW) return;
+      lastTrackW = nextTrackW;
+      lastViewW = nextViewW;
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(() => {
         refreshTimer = null;
         pendingRefresh = false;
         ScrollTrigger.refresh();
       }, 150);
+    };
+    const forceInitialRefresh = () => {
+      if ((window as unknown as { __zaeNavScrolling?: boolean }).__zaeNavScrolling) {
+        pendingRefresh = true;
+        return;
+      }
+      lastTrackW = slider.scrollWidth;
+      lastViewW = window.innerWidth;
+      ScrollTrigger.refresh();
     };
 
     const onNavEnd = () => {
@@ -237,15 +267,14 @@ export default function Timeline({
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(scheduleRefresh) : null;
     if (ro) {
       ro.observe(slider);
-      if (document.body) ro.observe(document.body);
     }
     if (document.fonts?.ready) {
-      document.fonts.ready.then(scheduleRefresh).catch(() => {});
+      document.fonts.ready.then(forceInitialRefresh).catch(() => {});
     }
-    const timer1 = setTimeout(scheduleRefresh, 200);
-    const timer2 = setTimeout(scheduleRefresh, 800);
+    const timer1 = setTimeout(forceInitialRefresh, 200);
+    const timer2 = setTimeout(forceInitialRefresh, 800);
 
-    // Touch swipe support on mobile: swiping left/right directly advances/rewinds the timeline
+    // Touch swipe support on mobile: swiping left/right advances/rewinds vertical scroll
     let touchStartX = 0;
     let touchStartY = 0;
     let isHorizontalSwipe = false;
@@ -293,148 +322,250 @@ export default function Timeline({
     <section
       ref={sectionRef}
       id="experience"
-      className="w-full h-screen relative z-20 overflow-hidden flex flex-col justify-center"
+      className="w-full h-[100svh] relative z-20 overflow-hidden flex flex-col justify-center"
       style={{ backgroundColor: backgroundColor || "#000000", color: textColor }}
     >
+      <style>{`
+        .timeline-step-dot {
+          transition: transform 0.35s ease, box-shadow 0.35s ease, background-color 0.35s ease;
+        }
+        .timeline-step-card {
+          transition: border-color 0.35s ease, box-shadow 0.35s ease, opacity 0.35s ease;
+          opacity: 0.82;
+        }
+        [data-timeline-step].is-lit .timeline-step-dot {
+          transform: translate(-50%, -50%) scale(1.28);
+          box-shadow: 0 0 18px #ff9b52, 0 0 6px #ffffff;
+        }
+        [data-timeline-step].is-lit .timeline-step-card {
+          opacity: 1;
+          border-color: rgba(232, 112, 42, 0.42);
+          box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55), 0 0 24px rgba(232, 112, 42, 0.14);
+        }
+      `}</style>
+
+      {/* Clean typographic header (replaces removed left photo card without crowding milestones) */}
+      <div className="pointer-events-none absolute top-[68px] sm:top-[90px] left-[clamp(20px,5vw,56px)] z-30 flex flex-col gap-1">
+        <span
+          className="text-[10.5px] font-semibold uppercase tracking-[0.28em]"
+          style={{ color: activeColor }}
+        >
+          Experience Storyline
+        </span>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h3 className="text-xl sm:text-2xl font-medium tracking-[-0.04em] text-white m-0">
+            {title}
+          </h3>
+          <span className="text-xs font-mono text-zinc-400">
+            {periodLabel} · Scroll down to follow
+          </span>
+        </div>
+      </div>
+
       {/* Horizontal Slider Track */}
       <div
         ref={wholeSliderRef}
-        className="flex items-center h-[500px] max-[600px]:h-[430px] pl-[5vw] pr-[15vw] w-max shrink-0"
+        className="flex items-center h-[580px] max-[600px]:h-[430px] pl-0 pr-[12vw] w-max shrink-0"
         style={{ willChange: "transform", transform: "translateZ(0)" }}
       >
-          {/* ── Anchor Hero Card ── */}
-          <div className="w-[280px] max-[600px]:w-[220px] h-[360px] max-[600px]:h-[300px] shrink-0 rounded-2xl overflow-hidden border border-white/10 relative shadow-2xl mr-[4vw] bg-zinc-950">
-            <img
-              src={imageUrl}
-              alt={imageAlt}
-              draggable={false}
-              className="h-full w-full object-cover"
-              loading="eager"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-            <div className="absolute bottom-5 left-5 right-5 max-[600px]:bottom-3.5 max-[600px]:left-3.5 max-[600px]:right-3.5">
-              <span
-                className="text-[11px] max-[600px]:text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
-                style={{ backgroundColor: "rgba(232, 112, 42, 0.2)", color: activeColor }}
-              >
-                Experience Storyline
-              </span>
-              <h3 className="text-xl max-[600px]:text-base font-bold text-white mt-2 leading-tight">
-                {title}
-              </h3>
-              <p className="text-xs max-[600px]:text-[11px] text-zinc-400 mt-1">
-                {periodLabel} • Scroll down to follow
-              </p>
-            </div>
-          </div>
+        {/* ── Temporal Loom Lead-in: z-10 keeps dark metal rings cleanly in front of downstream beam glow ── */}
+        <div
+          className="relative z-10 w-[88vw] sm:w-[76vw] md:w-[64vw] lg:w-[780px] h-[580px] max-[600px]:h-[430px] shrink-0 mr-[-72px] sm:mr-[-124px]"
+          style={{
+            WebkitMaskImage:
+              "linear-gradient(to right, transparent 0%, #000 6%, #000 84%, transparent 100%)",
+            maskImage:
+              "linear-gradient(to right, transparent 0%, #000 6%, #000 84%, transparent 100%)",
+          }}
+        >
+          <TemporalLoom
+            className="w-full h-full"
+            orientation="horizontal"
+            alignOutputCenter
+            transparentBackground
+            intro
+          />
+        </div>
 
-          {/* ── Timeline Track with Central Orange Line ── */}
-          <div className="relative h-[460px] max-[600px]:h-[400px] flex items-center shrink-0">
-            {/* The Central Line that runs through exact 50% vertical center */}
-            <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[2px] bg-zinc-800/80 pointer-events-none z-0">
-              {/* Glowing active line that fills on scroll */}
+        {/* ── Timeline Track with Thick Plasma Beam starting cleanly after the Loom muzzle tip ── */}
+        <div className="relative z-0 h-[580px] max-[600px]:h-[430px] flex items-center shrink-0">
+          {/* Continuous full-length Experience Beam Track extending cleanly past the nozzle to Next Chapter */}
+          <div
+            className="timeline-beam-track pointer-events-none absolute -left-[58px] sm:-left-[182px] right-0 top-1/2 -translate-y-1/2 h-[120px] z-0"
+            style={{
+              WebkitMaskImage:
+                "linear-gradient(to right, transparent 0px, rgba(0,0,0,0.5) 45px, #000 120px, #000 100%)",
+              maskImage:
+                "linear-gradient(to right, transparent 0px, rgba(0,0,0,0.5) 45px, #000 120px, #000 100%)",
+            }}
+          >
+            {/* Ambient feathered plasma halo (gradient-feathered, zero GPU blur passes during scroll) */}
+            <div
+              className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[44px] max-[600px]:h-[32px]"
+              style={{
+                background:
+                  "linear-gradient(180deg, transparent 0%, rgba(255,156,78,0.12) 28%, rgba(232,112,42,0.30) 50%, rgba(164,61,255,0.14) 72%, transparent 100%)",
+              }}
+            />
+            {/* Ambient continuous orange plasma tube */}
+            <div
+              className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[14px] max-[600px]:h-[10px]"
+              style={{
+                background:
+                  "linear-gradient(180deg, transparent 0%, rgba(255,176,104,0.44) 38%, rgba(232,112,42,0.52) 50%, rgba(186,104,255,0.28) 64%, transparent 100%)",
+              }}
+            />
+            {/* Subtle base inner filament */}
+            <div
+              className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[3px]"
+              style={{
+                background:
+                  "linear-gradient(90deg, rgba(255,228,196,0.46) 0%, rgba(255,192,132,0.28) 70%, rgba(212,170,255,0.22) 100%)",
+              }}
+            />
+
+            {/* Pure GPU transform-driven energized Loom beam fill (zero per-frame mask/blur repaint) */}
+            <div
+              className="timeline-progress-fill absolute inset-0"
+              style={{
+                transformOrigin: "0 50%",
+                transform: "scaleX(0.08)",
+                willChange: "transform",
+              }}
+            >
               <div
-                className="timeline-progress-line h-full rounded-full"
+                className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[48px] max-[600px]:h-[36px]"
                 style={{
-                  backgroundColor: activeColor,
-                  boxShadow: "0 0 10px #e8702a, 0 0 4px #e8702a",
-                  width: "100%",
-                  transform: "scaleX(0)",
-                  transformOrigin: "left center",
-                  willChange: "transform",
+                  background:
+                    "linear-gradient(180deg, transparent 0%, rgba(255,168,92,0.22) 26%, rgba(255,142,64,0.46) 50%, rgba(232,112,42,0.22) 74%, transparent 100%)",
+                }}
+              />
+              <div
+                className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[16px] max-[600px]:h-[12px]"
+                style={{
+                  background:
+                    "linear-gradient(180deg, transparent 0%, rgba(255,172,96,0.62) 30%, #ff8a3d 50%, rgba(255,152,72,0.62) 70%, transparent 100%)",
+                }}
+              />
+              <div
+                className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[6px] max-[600px]:h-[4.5px]"
+                style={{
+                  background:
+                    "linear-gradient(180deg, rgba(255,216,176,0.65) 0%, #fff4e4 50%, rgba(255,192,128,0.65) 100%)",
+                }}
+              />
+              <div
+                className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2.5px]"
+                style={{
+                  background: "linear-gradient(90deg, #fff5ea 0%, #ffffff 100%)",
                 }}
               />
             </div>
 
-            {/* Sequence of alternating milestones */}
-            <div className="flex items-center gap-[4vw] max-[600px]:gap-[5vw] relative z-10">
-              {chronologicalItems.map((item, index) => {
-                // Alternating layout: index 0 (May) = bottom, index 1 (June) = top, index 2 (Oct) = bottom, index 3 (Aug) = top...
-                const isTop = index % 2 === 1;
-                const [itemTitle, itemDesc] = item.content.includes(":")
-                  ? item.content.split(":", 2)
-                  : [item.content, ""];
+            {/* Tapered spearhead glow riding the beam tip */}
+            <div
+              className="timeline-progress-tip pointer-events-none absolute top-1/2 left-0 w-[120px] h-[36px] -ml-[48px]"
+              style={{
+                transform: "translate3d(120px, -50%, 0)",
+                willChange: "transform",
+                background:
+                  "radial-gradient(65% 48% at 38% 50%, rgba(255,244,228,0.92) 0%, rgba(255,168,92,0.52) 38%, rgba(232,112,42,0.18) 68%, transparent 100%)",
+              }}
+            />
+          </div>
 
-                return (
+          {/* Sequence of alternating milestones */}
+          <div className="flex items-center gap-[4vw] max-[600px]:gap-[5vw] relative z-10">
+            {chronologicalItems.map((item, index) => {
+              const isTop = index % 2 === 1;
+              const [itemTitle, itemDesc] = item.content.includes(":")
+                ? item.content.split(":", 2)
+                : [item.content, ""];
+
+              return (
+                <div
+                  key={item.id}
+                  data-timeline-step={index}
+                  className="relative w-[270px] max-[600px]:w-[220px] h-[420px] max-[600px]:h-[360px] shrink-0 flex items-center justify-center"
+                >
+                  {/* Node Dot: Centered directly on top of the thick plasma beam */}
                   <div
-                    key={item.id}
-                    className="relative w-[270px] max-[600px]:w-[220px] h-[420px] max-[600px]:h-[360px] shrink-0 flex items-center justify-center"
+                    className="timeline-step-dot absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 max-[600px]:w-3.5 max-[600px]:h-3.5 rounded-full z-20 ring-[3px] ring-[#07060d]/85"
+                    style={{
+                      background: "radial-gradient(circle, #fff8ee 0%, #ff9b52 55%, #e8702a 100%)",
+                      boxShadow: "0 0 14px rgba(255, 148, 72, 0.85)",
+                    }}
+                  />
+
+                  {/* Connecting Stem: Exactly links the central dot to the card with ZERO gap */}
+                  <div
+                    className="absolute left-1/2 -translate-x-1/2 w-[2px] z-10"
+                    style={{
+                      backgroundColor: activeColor,
+                      boxShadow: "0 0 8px rgba(232, 112, 42, 0.75)",
+                      height: "42px",
+                      ...(isTop ? { bottom: "50%" } : { top: "50%" }),
+                    }}
+                  />
+
+                  {/* Milestone Card */}
+                  <div
+                    className="absolute left-1/2 -translate-x-1/2 w-full z-15"
+                    style={{
+                      ...(isTop
+                        ? { bottom: "calc(50% + 42px)" }
+                        : { top: "calc(50% + 42px)" }),
+                    }}
                   >
-                    {/* Node Dot: Centered directly on top of the central orange line */}
-                    <div
-                      className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 max-[600px]:w-3 max-[600px]:h-3 rounded-full z-20 ring-4 ring-black"
-                      style={{
-                        backgroundColor: activeColor,
-                        boxShadow: "0 0 10px #e8702a",
-                      }}
-                    />
-
-                    {/* Connecting Stem: Exactly links the central dot to the card with ZERO gap */}
-                    <div
-                      className="absolute left-1/2 -translate-x-1/2 w-[1.5px] z-10"
-                      style={{
-                        backgroundColor: activeColor,
-                        boxShadow: "0 0 6px rgba(232, 112, 42, 0.7)",
-                        height: "40px",
-                        ...(isTop ? { bottom: "50%" } : { top: "50%" }),
-                      }}
-                    />
-
-                    {/* Milestone Card (Always visible, clean and high-contrast) */}
-                    <div
-                      className="absolute left-1/2 -translate-x-1/2 w-full z-15"
-                      style={{
-                        ...(isTop
-                          ? { bottom: "calc(50% + 40px)" }
-                          : { top: "calc(50% + 40px)" }),
-                      }}
-                    >
-                      <div className="p-4 max-[600px]:p-3 rounded-2xl bg-zinc-950/95 border border-white/12 shadow-xl backdrop-blur-md max-md:backdrop-blur-none hover:border-orange-500/40 transition-colors">
-                        <div className="flex items-center gap-2 mb-1.5">
-                          <span
-                            className="text-[11px] max-[600px]:text-[10px] font-bold px-2 py-0.5 rounded-full"
-                            style={{
-                              backgroundColor: "rgba(232, 112, 42, 0.16)",
-                              color: activeColor,
-                            }}
-                          >
-                            {item.year} {item.month}
-                          </span>
-                        </div>
-                        <h4 className="text-[13px] max-[600px]:text-[12px] font-bold leading-snug text-white">
-                          {itemTitle}
-                        </h4>
-                        {itemDesc && (
-                          <p
-                            className="text-[11.5px] max-[600px]:text-[10.5px] leading-relaxed mt-1"
-                            style={{ color: mutedTextColor }}
-                          >
-                            {itemDesc.trim()}
-                          </p>
-                        )}
+                    <div className="timeline-step-card p-4 max-[600px]:p-3 rounded-2xl bg-zinc-950/95 border border-white/12 shadow-xl backdrop-blur-md max-md:backdrop-blur-none hover:border-orange-500/40">
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span
+                          className="text-[11px] max-[600px]:text-[10px] font-bold px-2 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: "rgba(232, 112, 42, 0.16)",
+                            color: activeColor,
+                          }}
+                        >
+                          {item.year} {item.month}
+                        </span>
                       </div>
+                      <h4 className="text-[13px] max-[600px]:text-[12px] font-bold leading-snug text-white">
+                        {itemTitle}
+                      </h4>
+                      {itemDesc && (
+                        <p
+                          className="text-[11.5px] max-[600px]:text-[10.5px] leading-relaxed mt-1"
+                          style={{ color: mutedTextColor }}
+                        >
+                          {itemDesc.trim()}
+                        </p>
+                      )}
                     </div>
                   </div>
-                );
-              })}
-
-              {/* ── Final Destination: Next Chapter Card ── */}
-              <div className="relative w-[270px] max-[600px]:w-[220px] shrink-0 ml-[2vw] flex items-center justify-center">
-                <div className="p-5 max-[600px]:p-4 rounded-2xl bg-gradient-to-br from-orange-500/20 via-zinc-900 to-black border border-orange-500/40 shadow-2xl text-center w-full">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-orange-400">
-                    Next Chapter
-                  </span>
-                  <h4 className="text-sm font-bold text-white mt-1">
-                    Active & Expanding
-                  </h4>
-                  <p className="text-[11px] text-zinc-400 mt-1.5 leading-relaxed">
-                    Scaling practical AI workflows, prompt systems & full-stack web builds.
-                  </p>
                 </div>
+              );
+            })}
+
+            {/* ── Final Destination: Next Chapter Card ── */}
+            <div
+              data-timeline-step={chronologicalItems.length}
+              className="relative z-20 w-[270px] max-[600px]:w-[220px] shrink-0 ml-[2vw] flex items-center justify-center"
+            >
+              <div className="timeline-step-card p-5 max-[600px]:p-4 rounded-2xl bg-gradient-to-br from-[#1f120b] via-[#0c0a12] to-[#050509] border border-orange-500/45 shadow-2xl text-center w-full">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-orange-400">
+                  Next Chapter
+                </span>
+                <h4 className="text-sm font-bold text-white mt-1">
+                  Active &amp; Expanding
+                </h4>
+                <p className="text-[11px] text-zinc-400 mt-1.5 leading-relaxed">
+                  Scaling practical AI workflows, prompt systems &amp; full-stack web builds.
+                </p>
               </div>
             </div>
           </div>
         </div>
+      </div>
     </section>
   );
 }

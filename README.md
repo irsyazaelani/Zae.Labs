@@ -26,12 +26,24 @@ npm run build
 npm run preview
 ```
 
-## Deploy to Vercel (Recommended)
+## Deploy from GitHub with Vercel
 
-1. Push folder ini ke GitHub (atau jalankan `npx vercel --prod` dari folder ini).
-2. Di **Vercel → Project Settings → Environment Variables**, tambahkan:
-   - `GEMINI_API_KEY` = API key dari [Google AI Studio](https://aistudio.google.com/apikey) (lihat `env.example`).
-3. Framework preset otomatis terbaca sebagai **Vite** via `vercel.json`, output di `dist`, dan `/api/*` otomatis aktif sebagai serverless function.
+1. Buat repository kosong di GitHub. Dari folder proyek ini, jalankan perintah berikut dan ganti URL remote dengan URL repository Anda:
+
+   ```bash
+   git init -b main
+   git add .
+   git commit -m "Prepare Zae Labs for deployment"
+   git remote add origin https://github.com/USERNAME/REPOSITORY.git
+   git push -u origin main
+   ```
+
+   `.gitignore` sudah mengecualikan `node_modules`, `dist`, dan file `.env` lokal.
+2. Import repository tersebut dari dashboard Vercel. Framework **Vite**, perintah build, dan folder output `dist` sudah diatur di `vercel.json`.
+3. Di **Vercel → Project Settings → Environment Variables**, tambahkan `GEMINI_API_KEY` dari [Google AI Studio](https://aistudio.google.com/apikey) (contoh nama variabel ada di `env.example`).
+4. Deploy. Setelah integrasi GitHub aktif, push berikutnya akan memicu deployment baru.
+
+Proyek ini memakai fungsi serverless di folder `api/`, jadi gunakan Vercel sebagai host. GitHub Pages hanya menyajikan file statis dan tidak menjalankan endpoint tersebut.
 
 ## Project Structure
 
@@ -47,6 +59,7 @@ npm run preview
 │   └── components/ui/       # 3D Drum, Contribution Skyline, Timeline, Dock, Orb
 ├── index.html
 ├── package.json
+├── .gitignore
 ├── tailwind.config.js
 ├── tsconfig.json
 ├── vercel.json
