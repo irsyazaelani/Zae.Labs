@@ -44,7 +44,7 @@ export default async function handler(req, res) {
 
   try {
     const { message, history } = req.body || {};
-    const clean = (message ?? "").toString().trim();
+    const clean = (message ?? "").toString().trim().slice(0, 4000);
     if (!clean) return res.status(400).json({ error: "Pesan kosong" });
 
     // history: array of { role: "user" | "assistant", text: string } dari frontend,
@@ -70,7 +70,13 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         contents,
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        generationConfig: { maxOutputTokens: 300, temperature: 0.8 },
+        // Token "thinking" ikut dihitung ke maxOutputTokens, jadi batas yang terlalu
+        // kecil bikin jawaban terpotong/kosong. Panjang jawaban diatur SYSTEM_PROMPT.
+        generationConfig: {
+          maxOutputTokens: 2048,
+          temperature: 0.8,
+          thinkingConfig: { thinkingLevel: "low" },
+        },
       }),
     });
 

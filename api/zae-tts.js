@@ -17,6 +17,16 @@ const VOICE = "id-ID-GadisNeural";
 const RATE = "-4%";   // sedikit lebih pelan = lebih natural, tidak buru-buru
 const PITCH = "+0Hz"; // nada natural, tidak dibikin cempreng/robotic
 
+// Teks disisipkan ke SSML (XML), jadi karakter khusus wajib di-escape.
+// Tanpa ini, teks berisi "&" atau "<" bikin sintesis gagal.
+const escapeXml = (s) =>
+  s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -27,14 +37,15 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  let tts = null;
   try {
     const { text } = req.body || {};
     const clean = (text ?? "").toString().trim().slice(0, 1000);
     if (!clean) return res.status(400).json({ error: "Teks kosong" });
 
-    const tts = new MsEdgeTTS();
+    tts = new MsEdgeTTS();
     await tts.setMetadata(VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(clean, { rate: RATE, pitch: PITCH });
+    const { audioStream } = tts.toStream(escapeXml(clean), { rate: RATE, pitch: PITCH });
 
     const chunks = [];
     for await (const chunk of audioStream) chunks.push(chunk);
@@ -50,5 +61,7 @@ export default async function handler(req, res) {
   } catch (err) {
     console.error("zae-tts handler error:", err);
     return res.status(500).json({ error: "TTS gagal, coba lagi." });
+  } finally {
+    tts?.close();
   }
 }
