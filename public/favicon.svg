@@ -1,13 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <defs>
-    <linearGradient id="zae-fav" x1="40" y1="10" x2="8" y2="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffb02e"/>
-      <stop offset="52%" stop-color="#e8702a"/>
-      <stop offset="100%" stop-color="#ff6a1a"/>
-    </linearGradient>
-  </defs>
-  <rect width="48" height="48" rx="11" fill="#06060a"/>
-  <path d="M12 10H29L23 17H8L12 10Z" fill="#ffffff"/>
-  <path d="M32 10H40L16 38H8L32 10Z" fill="url(#zae-fav)"/>
-  <path d="M25 31H40L36 38H19L25 31Z" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="337 551 560 560">
+  <rect x="337" y="551" width="560" height="560" rx="124" fill="#fff"/>
+  <circle cx="555.5" cy="699" r="90" fill="#de3820"/>
+  <path fill="#000" fill-rule="evenodd" d="M 522 737.5 L 522 766 604.5 766 L 687 766 687.6 768.4 C 688.4 771.6 697.6 759.3 601.6 883 L 516.5 992.5 516 1022.5 C 515.7 1039 515.6 1052.8 515.8 1053.3 C 516 1053.7 573 1054 642.6 1054 L 769 1054 769 1025.5 L 769 997 682.1 997 L 595.2 997 594.6 994.5 C 594 992 604.8 977.7 684 876 C 691.5 866.4 713.2 838.4 732.3 813.8 L 767 769.2 767 739.1 L 767 709 644.5 709 L 522 709 522 737.5"/>
 </svg>

@@ -4,7 +4,7 @@ Personal portfolio & brand landing page for **Zae Labs** (Irsya Zaelani) — AI 
 
 ## Stack
 
-- **React 18** + **Vite 5** + **TypeScript**
+- **React 18** + **Vite 7** + **TypeScript**
 - **Tailwind CSS** + **Framer Motion** + **GSAP ScrollTrigger**
 - **lucide-react** & **react-icons**
 - **Vercel Serverless Functions** (`/api/zae-chat`, `/api/zae-tts`)
@@ -60,7 +60,7 @@ Proyek ini memakai fungsi serverless di folder `api/`, jadi gunakan Vercel sebag
 ├── index.html
 ├── package.json
 ├── .gitignore
-├── tailwind.config.js
+├── tailwind.config.cjs
 ├── tsconfig.json
 ├── vercel.json
 └── vite.config.js

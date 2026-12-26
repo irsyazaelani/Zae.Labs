@@ -4,15 +4,26 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#06060a" />
+    <meta name="theme-color" content="#b8412f" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Playfair+Display:ital,wght@1,400;1,500;1,600&amp;display=swap" />
     <meta name="description" content="Zae Labs — AI workflows, prompt systems, and web development experiments for modern builders." />
     <meta property="og:title" content="Zae Labs | Irsya Zaelani" />
     <meta property="og:description" content="AI workflows, prompt systems, and web development experiments for modern builders." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/Zae.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // The song's player switches on the graphics card (WebGPU), which holds the
+      // screen for a moment. Do that now, while the page is still empty; the
+      // opening waits for it.
+      window.zaeWarm = navigator.gpu && navigator.gpu.requestAdapter().catch(function () {});
+    </script>
+    <style>
+      /* the colour the opening starts from, so nothing flashes before it */
+      #root:empty { position: fixed; inset: 0; background: #1c0f0a; }
+    </style>
     <title>Zae Labs | Irsya Zaelani</title>
   </head>
   <body>
