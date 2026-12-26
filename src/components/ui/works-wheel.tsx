@@ -401,7 +401,7 @@ export function WorksWheel({
                     className={cn(
                       "relative block size-full overflow-hidden rounded-xl shadow-[0_18px_40px_-18px_var(--tw-shadow-color)]",
                       item.icon
-                        ? "border border-white/15 bg-[#111116] shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_18px_40px_-18px_rgba(0,0,0,0.85)] transition-colors duration-200 group-hover:border-[#e8702a]/55"
+                        ? "border border-ink/15 bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_18px_40px_-18px_rgb(var(--shade)/0.5)] transition-colors duration-200 group-hover:border-[color:rgb(var(--accent-rgb)/0.55)]"
                         : "bg-muted shadow-foreground/12",
                     )}
                   >
@@ -410,12 +410,12 @@ export function WorksWheel({
                         className="relative flex size-full items-center justify-center overflow-hidden"
                         style={{
                           background:
-                            "radial-gradient(circle at 50% 46%, rgba(232,112,42,0.18) 0%, rgba(232,112,42,0.04) 50%, rgba(17,17,22,0) 80%)",
+                            "radial-gradient(circle at 50% 46%, rgb(var(--accent-rgb) / 0.18) 0%, rgb(var(--accent-rgb) / 0.04) 50%, transparent 80%)",
                         }}
                       >
                         <span
                           aria-hidden="true"
-                          className="flex items-center justify-center text-[#e8702a] transition-transform duration-300 group-hover:scale-110"
+                          className="flex items-center justify-center text-[color:var(--accent)] transition-transform duration-300 group-hover:scale-110"
                           style={{
                             fontSize: `${Math.max(26, Math.round(metrics.cardH * 0.38))}px`,
                           }}
@@ -438,7 +438,7 @@ export function WorksWheel({
                         className={cn(
                           "pointer-events-none absolute right-3 bottom-3 flex translate-y-1 items-center gap-1 rounded-full px-2.5 py-1 text-[0.7rem] opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100",
                           item.icon
-                            ? "border border-white/15 bg-black/75 text-white/90"
+                            ? "border border-ink/15 bg-ink text-surface"
                             : "bg-background/80 text-foreground backdrop-blur-sm",
                         )}
                       >
@@ -486,7 +486,7 @@ export function WorksWheel({
       </div>
 
       <ol
-        className="text-muted-foreground absolute top-[7.5%] right-[2.5%] text-right leading-[1.75] z-20 pointer-events-auto hidden sm:block"
+        className="text-ink/75 absolute top-[7.5%] right-[2.5%] text-right leading-[1.75] z-20 pointer-events-auto hidden sm:block"
         style={{ fontSize: metrics.index }}
       >
         {items.map((item, i) => (
@@ -496,7 +496,7 @@ export function WorksWheel({
               onClick={() => to(i + 1)}
               className={cn(
                 "focus-visible:outline-foreground cursor-pointer transition-colors outline-none focus-visible:outline-1",
-                i === active && "text-foreground font-medium",
+                i === active && "text-ink font-semibold",
               )}
             >
               {item.title}

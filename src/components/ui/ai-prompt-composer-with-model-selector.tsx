@@ -350,9 +350,7 @@ export default function AIComposer({
   // Speech recognition refs
   const recognitionRef = useRef<ISpeechRecognitionInstance | null>(null);
   const isRecordingRef = useRef<boolean>(false);
-  const hasReceivedSpeechRef = useRef<boolean>(false);
   const basePromptRef = useRef<string>('');
-  const simIntervalRef = useRef<number | null>(null);
 
   const applyKenariResult = useCallback(
     (result: Awaited<ReturnType<typeof fetchKenariModels>>) => {
@@ -435,10 +433,6 @@ export default function AIComposer({
   const stopRecording = useCallback(() => {
     isRecordingRef.current = false;
     setIsRecording(false);
-    if (simIntervalRef.current !== null) {
-      window.clearInterval(simIntervalRef.current);
-      simIntervalRef.current = null;
-    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -593,24 +587,18 @@ export default function AIComposer({
 
   const handleToggleFavStar = (e: React.MouseEvent, targetId: string) => {
     e.stopPropagation();
-    setRawModels((prev) => {
-      const updated = prev.map((m) => {
-        if (m.id !== targetId) return m;
-        return { ...m, isFav: !m.isFav };
-      });
-      const targetAfter = updated.find((m) => m.id === targetId);
-      if (targetAfter?.isFav) {
-        setActiveModelId(targetId);
-        setAutoMode(false);
-      }
-      try {
-        const favIds = updated.filter((m) => m.isFav).map((m) => m.id);
-        localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify(favIds));
-      } catch {
-        // Ignore storage errors
-      }
-      return updated;
-    });
+    const updated = rawModels.map((m) => (m.id === targetId ? { ...m, isFav: !m.isFav } : m));
+    setRawModels(updated);
+    if (updated.find((m) => m.id === targetId)?.isFav) {
+      setActiveModelId(targetId);
+      setAutoMode(false);
+    }
+    try {
+      const favIds = updated.filter((m) => m.isFav).map((m) => m.id);
+      localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify(favIds));
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const handleSelectModel = (e: React.MouseEvent, modelId: string) => {
@@ -690,43 +678,12 @@ export default function AIComposer({
     promptInputRef.current?.focus();
   };
 
-  const runSimulatedSpeech = useCallback(() => {
-    if (simIntervalRef.current !== null) {
-      window.clearInterval(simIntervalRef.current);
-      simIntervalRef.current = null;
-    }
-
-    setRecordingSeconds(0);
-    setIsRecording(true);
-    isRecordingRef.current = true;
-
-    const sampleSentences = [
-      'Buatkan grafik batang, tabel perbandingan, dan contoh coding React TypeScript.',
-      'Jelaskan arsitektur komponen modern dan diagram alur datanya.',
-      'Refactor @codebase autentikasi dan tampilkan ringkasan performa.',
-    ];
-    const sentence = sampleSentences[Math.floor(Math.random() * sampleSentences.length)];
-    const words = sentence.split(' ');
-    let idx = 0;
-    const baseText = promptText ? `${promptText.trim()} ` : '';
-
-    simIntervalRef.current = window.setInterval(() => {
-      if (!isRecordingRef.current || idx >= words.length) {
-        stopRecording();
-        return;
-      }
-      idx++;
-      setPromptText(baseText + words.slice(0, idx).join(' '));
-    }, 220);
-  }, [promptText, stopRecording]);
-
   const handleRecordClick = () => {
     if (isRecording) {
       stopRecording();
       return;
     }
 
-    hasReceivedSpeechRef.current = false;
     setRecordingSeconds(0);
 
     const winWithSpeech =
@@ -741,7 +698,7 @@ export default function AIComposer({
       winWithSpeech.SpeechRecognition || winWithSpeech.webkitSpeechRecognition;
 
     if (!SpeechRecognitionClass) {
-      runSimulatedSpeech();
+      setToastMessage('Browser ini belum mendukung input suara.');
       return;
     }
 
@@ -762,7 +719,6 @@ export default function AIComposer({
       };
 
       recognition.onresult = (event: ISpeechRecognitionEvent) => {
-        hasReceivedSpeechRef.current = true;
         let transcript = '';
         for (let i = 0; i < event.results.length; i++) {
           const item = event.results[i];
@@ -777,17 +733,13 @@ export default function AIComposer({
 
       recognition.onerror = (event: { error: string }) => {
         if (event.error === 'no-speech') return;
-        if (!hasReceivedSpeechRef.current) {
-          recognitionRef.current = null;
-          try {
-            recognition.stop();
-          } catch {
-            // Ignore
-          }
-          runSimulatedSpeech();
-        } else {
-          stopRecording();
-        }
+        stopRecording();
+        if (event.error === 'aborted') return;
+        setToastMessage(
+          event.error === 'not-allowed' || event.error === 'service-not-allowed'
+            ? 'Izin mikrofon ditolak. Aktifkan di pengaturan browser.'
+            : 'Input suara gagal. Silakan coba lagi.'
+        );
       };
 
       recognition.onend = () => {
@@ -799,7 +751,8 @@ export default function AIComposer({
       recognitionRef.current = recognition;
       recognition.start();
     } catch {
-      runSimulatedSpeech();
+      stopRecording();
+      setToastMessage('Input suara gagal. Silakan coba lagi.');
     }
   };
 
@@ -1858,7 +1811,7 @@ export default function AIComposer({
               value={promptText}
               onChange={handlePromptChange}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   handleSubmitPrompt();
                 }

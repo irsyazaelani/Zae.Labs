@@ -141,7 +141,7 @@ export default function Timeline({
   periodLabel = "2023 — 2026",
   textColor = "#ffffff",
   mutedTextColor = "rgba(255, 255, 255, 0.65)",
-  activeColor = "#e8702a",
+  activeColor = "var(--accent)",
   backgroundColor = "#000000",
   topItems = defaultTopJourneyData,
   bottomItems = defaultBottomJourneyData,
@@ -173,14 +173,23 @@ export default function Timeline({
     const progressFill = section.querySelector<HTMLElement>(".timeline-progress-fill");
     const progressTip = section.querySelector<HTMLElement>(".timeline-progress-tip");
 
+    // Measured on refresh only: reading sizes while scrolling forces extra layout work.
+    let trackW = 1;
+    let litCount = -1;
+    const measureTrack = () => {
+      if (beamTrack) trackW = Math.max(1, beamTrack.offsetWidth);
+    };
+    measureTrack();
+
     const syncSteps = (progress: number) => {
-      for (let i = 0; i < stepNodes.length; i++) {
-        const threshold = (i + 0.35) / (totalSteps + 0.35);
-        const lit = progress >= threshold;
-        stepNodes[i].classList.toggle("is-lit", lit);
+      let count = 0;
+      while (count < stepNodes.length && progress >= (count + 0.35) / (totalSteps + 0.35)) count++;
+      if (count !== litCount) {
+        litCount = count;
+        stepNodes.forEach((node, i) => node.classList.toggle("is-lit", i < count));
       }
       if (beamTrack && progressFill && progressTip) {
-        const w = Math.max(1, beamTrack.offsetWidth);
+        const w = trackW;
         const isNarrow = window.innerWidth < 640;
         const startPx = isNarrow ? 145 : 318;
         const beamPx = startPx + Math.min(1, Math.max(0, progress)) * (w - startPx + 40);
@@ -209,7 +218,10 @@ export default function Timeline({
         anticipatePin: 1,
         invalidateOnRefresh: true,
         onUpdate: (self) => syncSteps(self.progress),
-        onRefresh: (self) => syncSteps(self.progress),
+        onRefresh: (self) => {
+          measureTrack();
+          syncSteps(self.progress);
+        },
       },
     });
 
@@ -330,17 +342,17 @@ export default function Timeline({
           transition: transform 0.35s ease, box-shadow 0.35s ease, background-color 0.35s ease;
         }
         .timeline-step-card {
-          transition: border-color 0.35s ease, box-shadow 0.35s ease, opacity 0.35s ease;
-          opacity: 0.82;
+          transition: border-color 0.35s ease, box-shadow 0.35s ease;
+          background: rgb(var(--surface));
+          color: var(--ink);
         }
         [data-timeline-step].is-lit .timeline-step-dot {
           transform: translate(-50%, -50%) scale(1.28);
           box-shadow: 0 0 18px #ff9b52, 0 0 6px #ffffff;
         }
         [data-timeline-step].is-lit .timeline-step-card {
-          opacity: 1;
-          border-color: rgba(232, 112, 42, 0.42);
-          box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55), 0 0 24px rgba(232, 112, 42, 0.14);
+          border-color: rgb(var(--accent-rgb) / 0.42);
+          box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55), 0 0 24px rgb(var(--accent-rgb) / 0.14);
         }
       `}</style>
 
@@ -348,7 +360,7 @@ export default function Timeline({
       <div className="pointer-events-none absolute top-[68px] sm:top-[90px] left-[clamp(20px,5vw,56px)] z-30 flex flex-col gap-1">
         <span
           className="text-[10.5px] font-semibold uppercase tracking-[0.28em]"
-          style={{ color: activeColor }}
+          style={{ color: "#ffd8a6" }}
         >
           Experience Storyline
         </span>
@@ -356,7 +368,7 @@ export default function Timeline({
           <h3 className="text-xl sm:text-2xl font-medium tracking-[-0.04em] text-white m-0">
             {title}
           </h3>
-          <span className="text-xs font-mono text-zinc-400">
+          <span className="text-xs font-mono text-white/85">
             {periodLabel} · Scroll down to follow
           </span>
         </div>
@@ -376,6 +388,7 @@ export default function Timeline({
               "linear-gradient(to right, transparent 0%, #000 6%, #000 84%, transparent 100%)",
             maskImage:
               "linear-gradient(to right, transparent 0%, #000 6%, #000 84%, transparent 100%)",
+            filter: "var(--loom-filter)",
           }}
         >
           <TemporalLoom
@@ -404,7 +417,7 @@ export default function Timeline({
               className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[44px] max-[600px]:h-[32px]"
               style={{
                 background:
-                  "linear-gradient(180deg, transparent 0%, rgba(255,156,78,0.12) 28%, rgba(232,112,42,0.30) 50%, rgba(164,61,255,0.14) 72%, transparent 100%)",
+                  "linear-gradient(180deg, transparent 0%, rgba(255,156,78,0.12) 28%, rgb(var(--accent-rgb) / 0.30) 50%, rgba(164,61,255,0.14) 72%, transparent 100%)",
               }}
             />
             {/* Ambient continuous orange plasma tube */}
@@ -412,7 +425,7 @@ export default function Timeline({
               className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[14px] max-[600px]:h-[10px]"
               style={{
                 background:
-                  "linear-gradient(180deg, transparent 0%, rgba(255,176,104,0.44) 38%, rgba(232,112,42,0.52) 50%, rgba(186,104,255,0.28) 64%, transparent 100%)",
+                  "linear-gradient(180deg, transparent 0%, rgba(255,176,104,0.44) 38%, rgb(var(--accent-rgb) / 0.52) 50%, rgba(186,104,255,0.28) 64%, transparent 100%)",
               }}
             />
             {/* Subtle base inner filament */}
@@ -437,7 +450,7 @@ export default function Timeline({
                 className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[48px] max-[600px]:h-[36px]"
                 style={{
                   background:
-                    "linear-gradient(180deg, transparent 0%, rgba(255,168,92,0.22) 26%, rgba(255,142,64,0.46) 50%, rgba(232,112,42,0.22) 74%, transparent 100%)",
+                    "linear-gradient(180deg, transparent 0%, rgba(255,168,92,0.22) 26%, rgba(255,142,64,0.46) 50%, rgb(var(--accent-rgb) / 0.22) 74%, transparent 100%)",
                 }}
               />
               <div
@@ -469,7 +482,7 @@ export default function Timeline({
                 transform: "translate3d(120px, -50%, 0)",
                 willChange: "transform",
                 background:
-                  "radial-gradient(65% 48% at 38% 50%, rgba(255,244,228,0.92) 0%, rgba(255,168,92,0.52) 38%, rgba(232,112,42,0.18) 68%, transparent 100%)",
+                  "radial-gradient(65% 48% at 38% 50%, rgba(255,244,228,0.92) 0%, rgba(255,168,92,0.52) 38%, rgb(var(--accent-rgb) / 0.18) 68%, transparent 100%)",
               }}
             />
           </div>
@@ -490,9 +503,9 @@ export default function Timeline({
                 >
                   {/* Node Dot: Centered directly on top of the thick plasma beam */}
                   <div
-                    className="timeline-step-dot absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 max-[600px]:w-3.5 max-[600px]:h-3.5 rounded-full z-20 ring-[3px] ring-[#07060d]/85"
+                    className="timeline-step-dot absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 max-[600px]:w-3.5 max-[600px]:h-3.5 rounded-full z-20 ring-[3px] ring-[rgb(var(--space-ring))]/80"
                     style={{
-                      background: "radial-gradient(circle, #fff8ee 0%, #ff9b52 55%, #e8702a 100%)",
+                      background: "radial-gradient(circle, #fff8ee 0%, #ff9b52 55%, var(--accent) 100%)",
                       boxShadow: "0 0 14px rgba(255, 148, 72, 0.85)",
                     }}
                   />
@@ -502,7 +515,7 @@ export default function Timeline({
                     className="absolute left-1/2 -translate-x-1/2 w-[2px] z-10"
                     style={{
                       backgroundColor: activeColor,
-                      boxShadow: "0 0 8px rgba(232, 112, 42, 0.75)",
+                      boxShadow: "0 0 8px rgb(var(--accent-rgb) / 0.75)",
                       height: "42px",
                       ...(isTop ? { bottom: "50%" } : { top: "50%" }),
                     }}
@@ -517,19 +530,19 @@ export default function Timeline({
                         : { top: "calc(50% + 42px)" }),
                     }}
                   >
-                    <div className="timeline-step-card p-4 max-[600px]:p-3 rounded-2xl bg-zinc-950/95 border border-white/12 shadow-xl backdrop-blur-md max-md:backdrop-blur-none hover:border-orange-500/40">
+                    <div className="timeline-step-card p-4 max-[600px]:p-3 rounded-2xl border border-ink/10 shadow-xl hover:border-[color:rgb(var(--accent-rgb)/0.6)]">
                       <div className="flex items-center gap-2 mb-1.5">
                         <span
                           className="text-[11px] max-[600px]:text-[10px] font-bold px-2 py-0.5 rounded-full"
                           style={{
-                            backgroundColor: "rgba(232, 112, 42, 0.16)",
+                            backgroundColor: "rgb(var(--accent-rgb) / 0.16)",
                             color: activeColor,
                           }}
                         >
                           {item.year} {item.month}
                         </span>
                       </div>
-                      <h4 className="text-[13px] max-[600px]:text-[12px] font-bold leading-snug text-white">
+                      <h4 className="text-[13px] max-[600px]:text-[12px] font-bold leading-snug text-ink">
                         {itemTitle}
                       </h4>
                       {itemDesc && (
@@ -551,14 +564,14 @@ export default function Timeline({
               data-timeline-step={chronologicalItems.length}
               className="relative z-20 w-[270px] max-[600px]:w-[220px] shrink-0 ml-[2vw] flex items-center justify-center"
             >
-              <div className="timeline-step-card p-5 max-[600px]:p-4 rounded-2xl bg-gradient-to-br from-[#1f120b] via-[#0c0a12] to-[#050509] border border-orange-500/45 shadow-2xl text-center w-full">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-orange-400">
+              <div className="timeline-step-card p-5 max-[600px]:p-4 rounded-2xl border border-[color:rgb(var(--accent-rgb)/0.45)] shadow-2xl text-center w-full">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--accent)]">
                   Next Chapter
                 </span>
-                <h4 className="text-sm font-bold text-white mt-1">
+                <h4 className="text-sm font-bold text-ink mt-1">
                   Active &amp; Expanding
                 </h4>
-                <p className="text-[11px] text-zinc-400 mt-1.5 leading-relaxed">
+                <p className="text-[11px] text-ink/75 mt-1.5 leading-relaxed">
                   Scaling practical AI workflows, prompt systems &amp; full-stack web builds.
                 </p>
               </div>

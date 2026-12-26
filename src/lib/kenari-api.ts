@@ -637,6 +637,8 @@ Kemampuan tampilan antarmuka ZaeAI yang didukung penuh:
         response = attempt;
         break;
       }
+      // Keep the primary endpoint's failure; a missing proxy route must not mask it
+      if (endpoint !== chatEndpoints[0] && (response || lastFetchError)) break;
       // Fall back to alternate endpoint only for transport/gateway/missing proxy routes
       if ([404, 502, 503, 504].includes(attempt.status)) {
         response = attempt;
@@ -691,6 +693,7 @@ Kemampuan tampilan antarmuka ZaeAI yang didukung penuh:
       onChunk(fullText);
       return fullText;
     }
+    throw new Error(json?.error?.message || "Kenari AI mengembalikan jawaban kosong. Coba lagi.");
   }
 
   if (!response.body) {
@@ -701,14 +704,16 @@ Kemampuan tampilan antarmuka ZaeAI yang didukung penuh:
   const decoder = new TextDecoder("utf-8");
   let accumulatedText = "";
   let buffer = "";
+  let streamError = "";
 
   const processLine = (rawLine: string) => {
     const trimmed = rawLine.trim();
     if (!trimmed || trimmed.startsWith(":") || trimmed === "data: [DONE]") return;
-    if (trimmed.startsWith("data: ")) {
-      const jsonStr = trimmed.slice(6);
+    if (trimmed.startsWith("data:")) {
+      const jsonStr = trimmed.slice(5).trim();
       try {
         const parsed = JSON.parse(jsonStr);
+        if (parsed.error) streamError = parsed.error.message || "Stream terputus.";
         const delta = parsed.choices?.[0]?.delta?.content;
         if (delta) {
           accumulatedText += delta;
@@ -748,5 +753,8 @@ Kemampuan tampilan antarmuka ZaeAI yang didukung penuh:
     throw err;
   }
 
+  if (!accumulatedText && !signal?.aborted) {
+    throw new Error(streamError || "Kenari AI mengembalikan jawaban kosong. Coba lagi.");
+  }
   return accumulatedText;
 }

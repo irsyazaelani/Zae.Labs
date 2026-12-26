@@ -431,11 +431,34 @@ void main() {
 }
 `;
 
-function bakeNebula(renderer: THREE.WebGLRenderer, size = 512): {
+interface Nebula {
   background: THREE.CubeTexture;
   environment: THREE.Texture;
   dispose: () => void;
-} {
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Runs a drawing routine without drawing: every render call only compiles its
+ * shaders, in parallel, with the exact targets and lights the real call will use.
+ * Drawing for real right after no longer stalls the page.
+ */
+async function warmUp(renderer: THREE.WebGLRenderer, draw: () => void): Promise<void> {
+  const render = renderer.render;
+  const jobs: Promise<unknown>[] = [];
+  renderer.render = (scene, camera) => {
+    jobs.push(renderer.compileAsync(scene, camera));
+  };
+  try {
+    draw();
+  } finally {
+    renderer.render = render;
+  }
+  await Promise.all(jobs);
+}
+
+async function bakeNebula(renderer: THREE.WebGLRenderer, size: number, alive: () => boolean): Promise<Nebula | null> {
   const scene = new THREE.Scene();
   const material = new THREE.ShaderMaterial({
     vertexShader: NEBULA_VERT,
@@ -453,9 +476,20 @@ function bakeNebula(renderer: THREE.WebGLRenderer, size = 512): {
     magFilter: THREE.LinearFilter,
   });
   const cubeCamera = new THREE.CubeCamera(0.1, 100, cubeTarget);
-  cubeCamera.update(renderer, scene);
-
   const pmrem = new THREE.PMREMGenerator(renderer);
+  await warmUp(renderer, () => {
+    cubeCamera.update(renderer, scene);
+    pmrem.fromCubemap(cubeTarget.texture).dispose();
+  });
+  if (!alive()) {
+    pmrem.dispose();
+    cubeTarget.dispose();
+    sphere.geometry.dispose();
+    material.dispose();
+    return null;
+  }
+  cubeCamera.update(renderer, scene);
+  await pause(32);
   const envTarget = pmrem.fromCubemap(cubeTarget.texture);
   pmrem.dispose();
 
@@ -2548,7 +2582,13 @@ class LoomEngine {
   private readonly stars: Stars;
   private readonly dust: Dust;
   private readonly embers: Embers;
-  private readonly nebula: ReturnType<typeof bakeNebula>;
+  private nebula: Nebula | null = null;
+  private disposed = false;
+  private readonly frameGap: number;
+  private lastScroll = 0;
+  private readonly onPageScroll = () => {
+    this.lastScroll = performance.now();
+  };
   private readonly palette: THREE.DataTexture;
   private readonly orbit: OrbitControls;
   private readonly raycaster = new THREE.Raycaster();
@@ -2595,6 +2635,8 @@ class LoomEngine {
     this.container = container;
     const quality = opts.quality ?? 'medium';
     this.profile = QUALITY[quality];
+    // Light devices draw the scene at half rate: the page around it stays at full rate.
+    this.frameGap = quality === 'low' ? 1000 / 34 : 0;
     this.orientation = opts.orientation ?? 'auto';
     this.alignOutputCenter = opts.alignOutputCenter ?? false;
     this.transparentBackground = opts.transparentBackground ?? false;
@@ -2607,6 +2649,8 @@ class LoomEngine {
       stencil: false,
       powerPreference: 'high-performance',
     });
+    // Reading shader logs forces the driver to finish compiling on the spot, which freezes the page.
+    this.renderer.debug.checkShaderErrors = false;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.setClearColor(0x000000, this.transparentBackground ? 0 : 1);
     container.appendChild(this.renderer.domElement);
@@ -2621,10 +2665,7 @@ class LoomEngine {
     this.camera = new THREE.PerspectiveCamera(33, this.width / this.height, 0.1, 400);
 
     this.palette = createPaletteTexture();
-    this.nebula = bakeNebula(this.renderer, quality === 'high' ? 1024 : 512);
-    this.scene.background = this.transparentBackground ? null : this.nebula.background;
     this.scene.backgroundIntensity = 1;
-    this.scene.environment = this.nebula.environment;
     this.scene.environmentIntensity = 1.1;
 
     this.field = new ThreadField(
@@ -2700,22 +2741,43 @@ class LoomEngine {
     this.updateCamera(0, 0);
   }
 
+  /** Bakes the reflections and compiles every shader in the background. Call once, before start(). */
+  async prepare(): Promise<boolean> {
+    const alive = () => !this.disposed;
+    // Behind a transparent canvas the nebula is only seen in reflections, so a small bake is enough.
+    const nebula = await bakeNebula(this.renderer, this.transparentBackground ? 256 : this.profile === QUALITY.high ? 1024 : 512, alive);
+    if (!nebula) return false;
+    this.nebula = nebula;
+    this.scene.background = this.transparentBackground ? null : nebula.background;
+    this.scene.environment = nebula.environment;
+    await warmUp(this.renderer, () => this.frame(0));
+    return alive();
+  }
+
   start(): void {
     if (this.running) return;
     this.running = true;
     this.last = performance.now();
+    let lastTick = this.last;
+    window.addEventListener('scroll', this.onPageScroll, { passive: true });
     const loop = (now: number) => {
       if (!this.running) return;
       this.raf = requestAnimationFrame(loop);
+      const tick = Math.max(0, (now - lastTick) / 1000);
+      lastTick = now;
+      this.measure(tick);
+      // While the page scrolls, light devices keep their time for the scroll itself.
+      const scrolling = this.frameGap > 0 && now - this.lastScroll < 140;
+      if (now - this.last < (scrolling ? this.frameGap * 1.7 : this.frameGap) - 1) return;
       const raw = Math.max(0, (now - this.last) / 1000);
       this.last = now;
       this.frame(Math.min(0.05, raw));
-      this.measure(raw);
     };
     this.raf = requestAnimationFrame(loop);
   }
 
   stop(): void {
+    window.removeEventListener('scroll', this.onPageScroll);
     this.running = false;
     cancelAnimationFrame(this.raf);
   }
@@ -2755,6 +2817,7 @@ class LoomEngine {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.stop();
     this.unbindEvents();
     this.resizeObserver.disconnect();
@@ -2766,7 +2829,7 @@ class LoomEngine {
     this.core.dispose();
     this.cinematic.dispose();
     this.composer.dispose();
-    this.nebula.dispose();
+    this.nebula?.dispose();
     this.palette.dispose();
     for (const p of [this.stars.points, this.dust.points, this.embers.points]) {
       p.geometry.dispose();
@@ -2906,7 +2969,7 @@ class LoomEngine {
     }
     pf.ema += (raw - pf.ema) * 0.05;
     pf.frames++;
-    if (this.introTime < 3 || pf.frames < 90 || this.time - pf.lastAdapt < 3) return;
+    if (this.introTime < 1 || pf.frames < 40 || this.time - pf.lastAdapt < 1.2) return;
     const maxDpr = Math.min(window.devicePixelRatio || 1, this.profile.maxDpr, pf.ceiling);
     if (pf.ema > 1 / 45 && this.dpr > 0.75) {
       pf.ceiling = this.dpr - 0.25;
@@ -3077,8 +3140,9 @@ export default function TemporalLoom({
     engineRef.current = engine;
 
     let inView = false;
+    let ready = false;
     const syncActive = () => {
-      if (inView && document.visibilityState === 'visible') engine.start();
+      if (ready && inView && document.visibilityState === 'visible') engine.start();
       else engine.stop();
     };
     const visibility = new IntersectionObserver(([entry]) => {
@@ -3087,6 +3151,16 @@ export default function TemporalLoom({
     });
     visibility.observe(stage);
     document.addEventListener('visibilitychange', syncActive);
+    engine
+      .prepare()
+      .then((ok) => {
+        if (!ok) return;
+        ready = true;
+        syncActive();
+      })
+      .catch(() => {
+        if (engineRef.current === engine) setFailed(true);
+      });
 
     return () => {
       document.removeEventListener('visibilitychange', syncActive);

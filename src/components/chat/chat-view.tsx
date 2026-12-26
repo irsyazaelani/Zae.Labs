@@ -49,7 +49,13 @@ function loadInitialThreads(): ChatThread[] {
     if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        // A reply interrupted by a page reload can never finish, so clear its streaming flag
+        return parsed.map((t: ChatThread) => ({
+          ...t,
+          messages: (Array.isArray(t.messages) ? t.messages : []).map((m) =>
+            m.isStreaming ? { ...m, isStreaming: false } : m
+          ),
+        }));
       }
     }
   } catch {
@@ -251,6 +257,9 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
     }
   }, []);
 
+  // Stop any in-flight request when the chat unmounts
+  useEffect(() => abortActiveGeneration, [abortActiveGeneration]);
+
   const pushNavHistory = useCallback((threadId: string) => {
     setNavState((prev) => {
       if (prev.history[prev.index] === threadId) return prev;
@@ -317,36 +326,27 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
       abortActiveGeneration();
       setIsGenerating(false);
     }
-    let nextFallbackId = resolvedThreadId;
+    const remainingThreads = threads.filter((t) => t.id !== id);
+    const fallback: ChatThread = remainingThreads[0] ?? {
+      id: `thread-${Date.now()}`,
+      title: "Obrolan Baru",
+      updatedAt: "Barusan",
+      messages: [],
+    };
+    const nextActiveId = id === resolvedThreadId ? fallback.id : resolvedThreadId;
+
     setThreads((prev) => {
       const filtered = prev.filter((t) => t.id !== id);
-      if (filtered.length === 0) {
-        const fallback: ChatThread = {
-          id: `thread-${Date.now()}`,
-          title: "Obrolan Baru",
-          updatedAt: "Barusan",
-          messages: [],
-        };
-        nextFallbackId = fallback.id;
-        setActiveThreadId(fallback.id);
-        return [fallback];
-      }
-      if (resolvedThreadId === id) {
-        nextFallbackId = filtered[0].id;
-        setActiveThreadId(filtered[0].id);
-      }
-      return filtered;
+      return filtered.length > 0 ? filtered : [fallback];
     });
+    setActiveThreadId(nextActiveId);
 
+    // Keep the history cursor on the thread that is actually shown
     setNavState((prev) => {
-      const remaining = prev.history.filter((hId) => hId !== id);
-      if (remaining.length === 0) {
-        return { history: [nextFallbackId], index: 0 };
-      }
-      return {
-        history: remaining,
-        index: Math.min(prev.index, remaining.length - 1),
-      };
+      const before = prev.history.slice(0, prev.index + 1).filter((hId) => hId !== id);
+      const after = prev.history.slice(prev.index + 1).filter((hId) => hId !== id);
+      if (before[before.length - 1] !== nextActiveId) before.push(nextActiveId);
+      return { history: [...before, ...after], index: before.length - 1 };
     });
   };
 
@@ -509,8 +509,9 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
+        // Only the latest request may clear the flag; an aborted one can settle later
+        setIsGenerating(false);
       }
-      setIsGenerating(false);
       setThreads((prev) =>
         prev.map((t) =>
           t.id === targetThreadId
@@ -651,7 +652,15 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
 
     const targetThreadId = resolvedThreadId;
     const historySnapshot = messages.slice(0, msgIdx - 1);
-    const activeEffort = composerEfforts[composerModelId] || prevUserMsg.effort || "High";
+    // The composer falls back to another model when its saved ID is not in the live catalog
+    const catalog = getCachedKenariModels();
+    const regenModelId =
+      catalog.length === 0 || catalog.some((m) => m.id === composerModelId)
+        ? composerModelId
+        : prevUserMsg.modelId && prevUserMsg.modelId !== "auto"
+        ? prevUserMsg.modelId
+        : catalog[0].id;
+    const activeEffort = composerEfforts[regenModelId] || prevUserMsg.effort || "High";
 
     setThreads((prev) =>
       prev.map((t) =>
@@ -664,7 +673,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                       ...m,
                       content: "",
                       isStreaming: true,
-                      modelId: composerAutoMode ? "auto" : composerModelId || m.modelId,
+                      modelId: composerAutoMode ? "auto" : regenModelId || m.modelId,
                     }
                   : m
               ),
@@ -679,7 +688,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
       {
         prompt: prevUserMsg.content,
         mode: composerMode,
-        modelId: composerAutoMode ? "auto" : composerModelId,
+        modelId: composerAutoMode ? "auto" : regenModelId,
         modelName: composerAutoMode ? "Auto" : prevUserMsg.modelName || "Kenari AI",
         modelProvider: "kenari",
         effort: activeEffort as EffortLevel,
@@ -696,12 +705,12 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
       <div
         ref={chatRootRef}
         data-slot="zae-ai-minimal"
-        className="zae-chat-root dark relative flex flex-col items-center w-full max-w-[780px] mx-auto text-left font-sans select-text bg-transparent"
+        className="zae-chat-root relative flex flex-col items-center w-full max-w-[780px] mx-auto text-left font-sans select-text bg-transparent"
       >
         {messages.length > 0 && (
-          <div className="w-full rounded-[22px] border border-white/[0.12] bg-[#0d0e11]/92 backdrop-blur-md shadow-[0_20px_54px_rgba(0,0,0,0.5)] mb-3 overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.08]">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+          <div className="w-full rounded-[22px] border border-ink/15 bg-surface/90 backdrop-blur-md shadow-[0_20px_54px_rgb(var(--shade)/0.22)] mb-3 overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-ink/10">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/75">
                 ZaeAI
               </span>
               <div className="flex items-center gap-2">
@@ -710,8 +719,8 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                   onClick={() => setIsKenariModalOpen(true)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
                     isKenariActive
-                      ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/35"
-                      : "bg-white/[0.04] text-zinc-400 border-white/10 hover:text-white"
+                      ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/35"
+                      : "bg-ink/5 text-ink/75 border-ink/15 hover:text-ink"
                   }`}
                 >
                   <KeyRound size={11} />
@@ -720,7 +729,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                 <button
                   type="button"
                   onClick={handleClearCurrentMessages}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium text-zinc-400 hover:text-white bg-white/[0.04] border border-white/10 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium text-ink/75 hover:text-ink bg-ink/5 border border-ink/15 transition-colors cursor-pointer"
                   title="Reset chat"
                 >
                   <RotateCcw size={11} />
@@ -753,7 +762,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
           <AIComposer
             embedded={true}
             fullWidth={true}
-            theme="dark"
+            theme="light"
             mode={composerMode}
             onModeChange={setComposerMode}
             modelId={composerModelId}
@@ -781,7 +790,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
           isOpen={isKenariModalOpen}
           onClose={() => setIsKenariModalOpen(false)}
           onKeySaved={() => setIsKenariActive(hasKenariApiKey())}
-          isDark={true}
+          isDark={false}
         />
       </div>
     );

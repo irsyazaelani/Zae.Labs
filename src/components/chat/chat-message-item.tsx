@@ -627,6 +627,11 @@ function RenderMarkdownTextBlock({ text }: { text: string }) {
       paraLines.push(lines[i]);
       i++;
     }
+    // Always consume a line no branch accepted, otherwise this loop never ends
+    if (paraLines.length === 0) {
+      paraLines.push(lines[i]);
+      i++;
+    }
     elements.push(
       <p key={`p-${startIdx}`} className="whitespace-pre-wrap">
         <FormattedInlineText text={paraLines.join("\n")} />

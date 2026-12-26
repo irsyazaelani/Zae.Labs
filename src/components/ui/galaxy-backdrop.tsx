@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { sceneSrc, useSong } from "@/components/ui/song-themes";
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -27,164 +28,153 @@ interface StarDot {
   y: number;
   r: number;
   baseAlpha: number;
-  speed: number;
-  phase: number;
   rgb: string;
   flare: boolean;
 }
 
 /**
- * Full-screen deep-space backdrop synchronized with scroll position:
- * smoothly transitions in across the bottom of `#about`, holds through
- * `#experience`, and fades back to normal Zae Labs backdrop at `#certifications`.
+ * Full-screen storm sky with drifting embers behind the storyline. It fades in
+ * over the end of the section before `#experience` and out at `#certifications`.
  */
 export default function GalaxyBackdrop() {
   const rootRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const wormRef = useRef<HTMLDivElement>(null);
+  const song = useSong();
 
   useEffect(() => {
     const root = rootRef.current;
-    const canvas = canvasRef.current;
-    if (!root || !canvas) return;
-
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) return;
-
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!root) return;
+    const canvases = Array.from(root.querySelectorAll("canvas"));
 
     const rand = mulberry32(20261211);
     const stars: StarDot[] = [];
-    const starCount = 190;
+    const starCount = 120;
     for (let i = 0; i < starCount; i++) {
       const tintPick = rand();
       // Match TemporalLoom star tints: cool ice-blue, warm neutral cream, amber highlight
       const rgb =
         tintPick < 0.52
-          ? "190, 212, 255"
+          ? "255, 240, 214"
           : tintPick < 0.84
-            ? "244, 239, 230"
-            : "255, 206, 158";
+            ? "255, 220, 176"
+            : "255, 200, 140";
       const bright = Math.pow(rand(), 4.2);
       stars.push({
         x: rand(),
         y: rand(),
         r: 0.55 + bright * 1.45,
         baseAlpha: 0.22 + bright * 0.72,
-        speed: 0.6 + rand() * 1.9,
-        phase: rand() * Math.PI * 2,
         rgb,
         flare: bright > 0.72,
       });
     }
 
-    let w = 1;
-    let h = 1;
-    let dpr = 1;
-    let raf = 0;
     let scrollRaf = 0;
     let currentOpacity = 0;
-    let running = false;
 
-    const drawStars = (timeSec: number) => {
-      ctx.clearRect(0, 0, w, h);
-      for (let i = 0; i < stars.length; i++) {
-        const s = stars[i];
-        const tw = reducedMotion
-          ? 0.85
-          : 0.62 + 0.38 * Math.sin(timeSec * s.speed + s.phase);
-        const alpha = s.baseAlpha * tw;
-        const px = s.x * w;
-        const py = s.y * h;
-
-        if (s.flare) {
-          const glowR = s.r * 4.2;
-          const grad = ctx.createRadialGradient(px, py, 0, px, py, glowR);
-          grad.addColorStop(0, `rgba(${s.rgb}, ${Math.min(1, alpha * 0.55).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(${s.rgb}, 0)`);
-          ctx.fillStyle = grad;
+    // Drawn once per size. The twinkle is an opacity animation on each layer,
+    // which the compositor runs without repainting anything.
+    const drawStars = () => {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      const dpr = Math.min(1.25, window.devicePixelRatio || 1);
+      canvases.forEach((canvas, layer) => {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (let i = layer; i < stars.length; i += canvases.length) {
+          const s = stars[i];
+          const px = s.x * w;
+          const py = s.y * h;
+          if (s.flare) {
+            const glowR = s.r * 4.2;
+            const grad = ctx.createRadialGradient(px, py, 0, px, py, glowR);
+            grad.addColorStop(0, `rgba(${s.rgb}, ${(s.baseAlpha * 0.55).toFixed(3)})`);
+            grad.addColorStop(1, `rgba(${s.rgb}, 0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(px, py, glowR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = `rgba(${s.rgb}, ${s.baseAlpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(px, py, glowR, 0, Math.PI * 2);
+          ctx.arc(px, py, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
-
-        ctx.fillStyle = `rgba(${s.rgb}, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
-
-    const stopLoop = () => {
-      if (!running) return;
-      running = false;
-      cancelAnimationFrame(raf);
-      raf = 0;
-    };
-
-    const startLoop = () => {
-      if (running || document.visibilityState !== "visible") return;
-      if (reducedMotion) {
-        drawStars(0);
-        return;
-      }
-      running = true;
-      const tick = (now: number) => {
-        if (!running) return;
-        drawStars(now * 0.001);
-        raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
+      });
     };
 
     const resize = () => {
-      w = Math.max(1, window.innerWidth);
-      h = Math.max(1, window.innerHeight);
-      dpr = Math.min(1.5, window.devicePixelRatio || 1);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (currentOpacity > 0.015) drawStars(performance.now() * 0.001);
+      drawnW = window.innerWidth;
+      drawnH = window.innerHeight;
+      drawStars();
+    };
+    let drawnW = 0;
+    let drawnH = 0;
+
+    // Section edges in page coordinates. Measured only when the page changes
+    // height, because reading them on every scroll frame forces extra layout.
+    const edges = { enterEnd: 0, enterSpan: 1, exitStart: Infinity, exitSpan: 1 };
+    let stale = true;
+    const measure = () => {
+      stale = false;
+      const vh = window.innerHeight || 800;
+      const y = window.scrollY;
+      const storyEl = document.getElementById("experience");
+      const certEl = document.getElementById("certifications");
+      // Dusk falls over the last desert scene, which stays put and dissolves, before the storyline is half way in
+      if (storyEl) {
+        // While it is pinned the storyline is moved inside its spacer, which stays in place.
+        const box = storyEl.parentElement?.classList.contains("pin-spacer") ? storyEl.parentElement : storyEl;
+        edges.enterEnd = box.getBoundingClientRect().top + y - vh;
+        edges.enterSpan = Math.max(240, vh * 0.55);
+      }
+      // Fade smoothly back to normal backdrop as Certifications enters after Experience unpins
+      if (certEl) {
+        edges.exitStart = certEl.getBoundingClientRect().top + y - vh * 0.4;
+        edges.exitSpan = Math.max(240, vh * 0.6);
+      }
+    };
+    const computeOpacity = (): number => {
+      if (stale) measure();
+      const y = window.scrollY;
+      return Math.min(
+        smoothstep01((y - edges.enterEnd) / edges.enterSpan),
+        smoothstep01((edges.exitStart - y) / edges.exitSpan),
+      );
     };
 
-    const computeOpacity = (): number => {
-      const vh = window.innerHeight || 800;
-      const aboutEl = document.getElementById("about") ?? document.getElementById("portfolio");
-      const certEl = document.getElementById("certifications");
-      const expEl = document.getElementById("experience");
-
-      let enter = 1;
-      if (aboutEl) {
-        const rect = aboutEl.getBoundingClientRect();
-        // Fade in gradually through the lower half of About as Experience approaches
-        enter = smoothstep01((vh * 1.4 - rect.bottom) / Math.max(240, vh * 1.18));
-      } else if (expEl) {
-        const rect = expEl.getBoundingClientRect();
-        enter = smoothstep01((vh * 1.0 - rect.top) / Math.max(240, vh * 0.75));
-      }
-
-      let exit = 1;
-      if (certEl) {
-        const rect = certEl.getBoundingClientRect();
-        // Fade smoothly back to normal backdrop as Certifications enters after Experience unpins
-        exit = smoothstep01((rect.top - vh * 0.25) / Math.max(240, vh * 0.75));
-      }
-
-      return Math.min(enter, exit);
+    // The worm climbs out of the sand once dusk has fallen, leans closer as the story goes on and dives before day breaks.
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let wormAt = -1;
+    const syncWorm = () => {
+      const worm = wormRef.current;
+      if (!worm || calm) return;
+      const y = window.scrollY;
+      const rise = Math.min(
+        smoothstep01((y - edges.enterEnd - edges.enterSpan * 0.7) / (edges.enterSpan * 1.1)),
+        smoothstep01((edges.exitStart - y) / edges.exitSpan),
+      );
+      const story = clamp01((y - edges.enterEnd - edges.enterSpan) / Math.max(1, edges.exitStart - edges.enterEnd - edges.enterSpan));
+      const at = rise + story;
+      if (Math.abs(at - wormAt) < 0.0006) return;
+      wormAt = at;
+      worm.style.transform = `translate3d(${(-3 * story).toFixed(2)}%,${(78 * (1 - rise)).toFixed(2)}%,0) scale(${(1 + 0.12 * story).toFixed(4)})`;
     };
 
     const syncOpacity = () => {
       scrollRaf = 0;
       const next = computeOpacity();
+      if (next > 0.005) syncWorm();
+      if (Math.abs(next - currentOpacity) < 0.0005) return;
       currentOpacity = next;
       root.style.opacity = next.toFixed(4);
       root.style.visibility = next > 0.005 ? "visible" : "hidden";
-
-      if (next > 0.015) startLoop();
-      else stopLoop();
+      root.toggleAttribute("data-on", next > 0.005);
+      // Fully covered by this backdrop: no need to keep drawing the one underneath.
+      document.documentElement.classList.toggle("zae-galaxy-full", next > 0.995);
     };
 
     const scheduleSync = () => {
@@ -192,34 +182,35 @@ export default function GalaxyBackdrop() {
     };
 
     const onResize = () => {
-      resize();
+      // Phones resize the viewport when the address bar slides away: ignore that.
+      if (window.innerWidth !== drawnW || Math.abs(window.innerHeight - drawnH) > 160) resize();
+      stale = true;
       scheduleSync();
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible" && currentOpacity > 0.015) startLoop();
-      else stopLoop();
     };
 
     resize();
     syncOpacity();
+    const ro = new ResizeObserver(() => {
+      stale = true;
+      scheduleSync();
+    });
+    ro.observe(document.body);
 
     window.addEventListener("scroll", scheduleSync, { passive: true });
     window.addEventListener("resize", onResize);
     window.addEventListener("zae-nav-scroll-end", scheduleSync);
-    document.addEventListener("visibilitychange", onVisibilityChange);
 
     // Extra delayed sync after initial GSAP ScrollTrigger spacer layout stabilizes
     const initTimer = window.setTimeout(syncOpacity, 280);
 
     return () => {
-      stopLoop();
+      document.documentElement.classList.remove("zae-galaxy-full");
+      ro.disconnect();
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
       window.clearTimeout(initTimer);
       window.removeEventListener("scroll", scheduleSync);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("zae-nav-scroll-end", scheduleSync);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -238,7 +229,7 @@ export default function GalaxyBackdrop() {
         visibility: "hidden",
         willChange: "opacity",
         background:
-          "radial-gradient(120% 100% at 50% 50%, #050510 0%, #030309 58%, #010206 100%)",
+          "var(--space-bg)",
       }}
     >
       {/* Left-upper violet & magenta deep-space nebula (echoes TemporalLoom plume palette) */}
@@ -247,7 +238,7 @@ export default function GalaxyBackdrop() {
           position: "absolute",
           inset: "-12%",
           background:
-            "radial-gradient(48% 42% at 14% 26%, rgba(118, 36, 152, 0.24) 0%, rgba(72, 22, 108, 0.11) 46%, transparent 78%)",
+            "var(--space-a)",
         }}
       />
 
@@ -257,7 +248,7 @@ export default function GalaxyBackdrop() {
           position: "absolute",
           inset: "-10%",
           background:
-            "radial-gradient(46% 38% at 18% 78%, rgba(132, 32, 48, 0.20) 0%, rgba(76, 18, 56, 0.08) 50%, transparent 80%)",
+            "var(--space-b)",
         }}
       />
 
@@ -277,7 +268,7 @@ export default function GalaxyBackdrop() {
           position: "absolute",
           inset: "-10%",
           background:
-            "radial-gradient(54% 48% at 84% 48%, rgba(28, 86, 156, 0.20) 0%, rgba(18, 48, 108, 0.09) 48%, transparent 82%)",
+            "var(--space-c)",
         }}
       />
 
@@ -287,20 +278,33 @@ export default function GalaxyBackdrop() {
           position: "absolute",
           inset: 0,
           background:
-            "radial-gradient(95% 75% at 50% 50%, transparent 45%, rgba(1, 2, 6, 0.55) 100%)",
+            "radial-gradient(95% 75% at 50% 50%, transparent 45%, var(--space-edge) 100%)",
         }}
       />
 
-      <canvas
-        ref={canvasRef}
-        style={{
-          position: "absolute",
-          inset: 0,
-          display: "block",
-          width: "100%",
-          height: "100%",
-        }}
-      />
+      <style>{`
+        .zae-stars{position:absolute;inset:0;display:block;width:100%;height:100%}
+        [data-slot=galaxy-backdrop]:not([data-on]) *{animation-play-state:paused!important}
+        @keyframes zaeTwinkle{0%,100%{opacity:.95}50%{opacity:.4}}
+        .zae-stars:nth-of-type(2){animation:zaeTwinkle 4.6s ease-in-out infinite}
+        .zae-stars:nth-of-type(3){animation:zaeTwinkle 7.3s ease-in-out -3s infinite}
+        .zae-dune{--w:max(100%,118vh);position:absolute;bottom:0;left:calc((100% - var(--w)) * .7);width:var(--w);aspect-ratio:2/1}
+        .zae-dune::before{content:"";position:absolute;inset:-30% -10% 0 20%;background:radial-gradient(38% 46% at 52% 62%,rgba(255,224,168,.62) 0%,rgba(255,190,120,.26) 42%,transparent 74%)}
+        .zae-dune img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none}
+        .zae-worm{position:absolute;inset:0;transform-origin:70% 100%;will-change:transform}
+        .zae-worm img{transform-origin:70% 100%;animation:zaeWorm 9s ease-in-out infinite alternate}
+        @keyframes zaeWorm{from{transform:rotate(-1.1deg) translateY(.8%)}to{transform:rotate(1.3deg) translateY(-1%)}}
+        @media (prefers-reduced-motion:reduce){.zae-stars,.zae-worm img{animation:none!important}}
+      `}</style>
+      <canvas className="zae-stars" />
+      <canvas className="zae-stars" />
+      <canvas className="zae-stars" />
+      <div className="zae-dune">
+        <div ref={wormRef} className="zae-worm">
+          <img data-scene="worm" src={sceneSrc("worm", song)} width={1800} height={900} alt="" decoding="async" {...{ fetchpriority: "low" }} draggable={false} />
+        </div>
+        <img data-scene="wormsand" src={sceneSrc("wormsand", song)} width={2000} height={1000} alt="" decoding="async" {...{ fetchpriority: "low" }} draggable={false} />
+      </div>
     </div>
   );
 }

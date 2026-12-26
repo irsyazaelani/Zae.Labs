@@ -144,8 +144,8 @@ export function ArcGallery({
   split = 1,
   parallax = 1,
   ratio = 1.48,
-  accent = "#ffb46b",
-  ink = "rgba(255,255,255,0.68)",
+  accent = "var(--ink)",
+  ink = "rgb(var(--ink-rgb) / 0.75)",
   titleWeight = 500,
   captionWeight = 400,
   wheelMode = "horizontal",
@@ -253,16 +253,54 @@ export function ArcGallery({
     const photos = items.map(() => gl.createTexture()!);
 
     // Seed each photo texture with a 1x1 obsidian pixel until loaded so WebGL never reads an incomplete texture
-    const blankPixel = new Uint8Array([14, 15, 22, 255]);
+    const blankPixel = new Uint8Array([226, 200, 168, 255]);
     photos.forEach((tex) => {
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, blankPixel);
     });
 
     let disposed = false;
-    const upload = (i: number) => {
-      const img = pictures[i];
-      if (disposed || !img.complete || !img.naturalWidth) return;
+    // One texture per idle moment: uploading them together freezes the page.
+    const idle: (() => void)[] = [];
+    let idleBusy = false;
+    const pumpIdle = () => {
+      const job = disposed ? undefined : idle.shift();
+      if (!job) return;
+      idleBusy = true;
+      const run = () => {
+        if (!disposed) job();
+        idleBusy = false;
+        pumpIdle();
+      };
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 400 });
+      else window.setTimeout(run, 40);
+    };
+    const whenIdle = (job: () => void) =>
+      new Promise<void>((resolve) => {
+        idle.push(() => {
+          job();
+          resolve();
+        });
+        if (!idleBusy) pumpIdle();
+      });
+
+    const upload = async (i: number) => {
+      const el = pictures[i];
+      await el.decode().catch(() => undefined);
+      if (disposed || !el.naturalWidth) return;
+      // From a file the browser decodes away from the page; the plain image is the fallback.
+      const bitmap = await fetch(el.src)
+        .then((res) => res.blob())
+        .then((blob) => createImageBitmap(blob, { premultiplyAlpha: "none" }))
+        .catch(() => null);
+      if (disposed) return bitmap?.close();
+      await whenIdle(() => {
+        send(i, bitmap ?? el);
+        bitmap?.close();
+        wake();
+      });
+    };
+    const send = (i: number, img: TexImageSource) => {
       gl.bindTexture(gl.TEXTURE_2D, photos[i]);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
@@ -337,9 +375,10 @@ export function ArcGallery({
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     };
 
-    const paintAll = () => items.forEach((_, i) => paint(i));
+    const paintAll = () => Promise.all(items.map((_, i) => whenIdle(() => paint(i))));
 
     const layout = () => {
+      if (pane.clientWidth === W && pane.clientHeight === H) return;
       W = pane.clientWidth;
       H = pane.clientHeight;
       dpr = Math.min(window.matchMedia?.("(pointer: coarse)").matches ? 1.5 : 2, window.devicePixelRatio || 1);
@@ -348,11 +387,19 @@ export function ArcGallery({
       const phone = W < 640;
       const upright = !phone && W < 1024 && H > W;
       const maxH = H * (phone ? 0.50 : 0.58);
-      const w = phone
+      const heightOf = (cw: number) =>
+        clampSize(cw * 0.044, 15, 22) * 1.6 + cw / ratio + clampSize(cw * 0.033, 12.5, 16) * (1.1 + 1.35 * 3);
+      let w = phone
         ? Math.min(W * 0.80, 350)
         : upright
           ? Math.min(W * 0.60, 500)
           : Math.min(W * 0.34, 530, maxH / (0.044 * 1.6 + 1 / ratio + 0.033 * 5.0));
+
+      // On short screens the cards shrink a little so they never slide under the heading.
+      const header = pane.firstElementChild?.firstElementChild;
+      const from = header ? header.getBoundingClientRect().bottom - pane.getBoundingClientRect().top + 18 : 0;
+      const room = H - from - 10;
+      if (heightOf(w) > room) w *= Math.max(0.72, room / heightOf(w));
 
       const name = clampSize(w * 0.044, 15, 22);
       const cap = clampSize(w * 0.033, 12.5, 16);
@@ -362,9 +409,10 @@ export function ArcGallery({
       size = { w, h: top + img + cap * (1.1 + 1.35 * 3), img, top, name, cap, wrap };
       gap = phone ? 16 : upright ? 20 : 24;
       // Leave generous top room below the fixed navbar and filter tabs
-      cy = Math.max(H * 0.145, phone ? 112 : 98);
-      paintAll();
+      cy = Math.max(H * 0.145, phone ? 112 : 98, from - H / 2 + size.h / 2);
+      if (fontsReady) void paintAll().then(wake);
     };
+    let fontsReady = false;
 
     function clampSize(val: number, minV: number, maxV: number) {
       return Math.min(maxV, Math.max(minV, val));
@@ -535,25 +583,19 @@ export function ArcGallery({
     document.addEventListener("visibilitychange", syncVisible);
 
     layout();
-    const loaders = pictures.map((img, i) => {
-      const fn = () => {
-        upload(i);
+    void (document.fonts?.ready.catch(() => undefined) ?? Promise.resolve())
+      .then(() => {
+        if (disposed) return;
+        fontsReady = true;
+        W = 0;
+        layout();
+        return Promise.all(items.map((_, i) => upload(i)));
+      })
+      .then(() => {
+        if (disposed) return;
+        born = performance.now();
         wake();
-      };
-      img.addEventListener("load", fn);
-      return fn;
-    });
-
-    Promise.all([
-      document.fonts?.ready.catch(() => undefined) ?? Promise.resolve(),
-      ...pictures.map((img) => img.decode().catch(() => undefined)),
-    ]).then(() => {
-      if (disposed) return;
-      paintAll();
-      items.forEach((_, i) => upload(i));
-      born = performance.now();
-      wake();
-    });
+      });
 
     born = Infinity;
     let timer = 0;
@@ -663,7 +705,6 @@ export function ArcGallery({
     return () => {
       disposed = true;
       if (carouselRef) carouselRef.current = null;
-      pictures.forEach((img, i) => img.removeEventListener("load", loaders[i]));
       cancelAnimationFrame(raf);
       io.disconnect();
       document.removeEventListener("visibilitychange", syncVisible);
@@ -717,7 +758,7 @@ export function ArcGallery({
                 <p className="text-base font-medium mb-2" style={{ color: accent }}>
                   {it.title}
                 </p>
-                <div className="aspect-[1.48/1] w-full rounded-[12px] overflow-hidden border border-white/15 bg-zinc-950">
+                <div className="aspect-[1.48/1] w-full rounded-[12px] overflow-hidden border border-ink/15 bg-surface">
                   <img src={it.image} alt={it.title} className="w-full h-full object-cover" />
                 </div>
                 {it.caption && (

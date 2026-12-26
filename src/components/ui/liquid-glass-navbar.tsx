@@ -31,6 +31,8 @@ export type LiquidNavbarProps = {
   tone?: "light" | "dark"
   /** icons only */
   compact?: boolean
+  /** phone layout: equal columns across the screen, label under each icon */
+  stacked?: boolean
   /** soft synthesized "plip" on tap (no audio files) */
   sound?: boolean
   className?: string
@@ -63,13 +65,13 @@ const PAD = 14 // canvas bleed around the pill, for shadows and ripples
 
 /* ---------- styles ---------- */
 const NIMBUS_CSS = `
-.nimbus-nav{--n-tint:rgba(255,255,255,.14);--n-fg:#0B132B;--n-fg-soft:rgba(11,19,43,.6);--n-rim:rgba(255,255,255,.7);
+.nimbus-nav{--n-tint:rgba(255,255,255,.3);--n-fg:var(--ink,#0B132B);--n-fg-soft:rgb(var(--ink-rgb,11 19 43) / .72);--n-rim:rgba(255,255,255,.7);
   position:relative;display:inline-flex;align-items:center;gap:2px;padding:6px;border-radius:999px;isolation:isolate;touch-action:none;
   font-family:ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
-.nimbus-nav[data-tone="dark"]{--n-tint:rgba(10,18,40,.26);--n-fg:#F1F7FF;--n-fg-soft:rgba(241,247,255,.66);--n-rim:rgba(255,255,255,.34)}
+.nimbus-nav[data-tone="dark"]{--n-tint:rgb(var(--ink-rgb,10 18 40) / .28);--n-fg:#F1F7FF;--n-fg-soft:rgba(241,247,255,.66);--n-rim:rgba(255,255,255,.34)}
 .nimbus-glass{position:absolute;inset:0;border-radius:inherit;z-index:-2;overflow:hidden;background:var(--n-tint);
   -webkit-backdrop-filter:blur(10px) saturate(1.2) brightness(1.08);backdrop-filter:blur(10px) saturate(1.2) brightness(1.08);
-  box-shadow:inset 0 1px 1px var(--n-rim),inset 0 0 0 1px rgba(255,255,255,.2),0 12px 32px -14px rgba(0,40,90,.5),0 2px 6px rgba(0,40,90,.1)}
+  box-shadow:inset 0 1px 1px var(--n-rim),inset 0 0 0 1px rgba(255,255,255,.2),0 12px 32px -14px rgb(var(--shade,0 40 90) / .5),0 2px 6px rgb(var(--shade,0 40 90) / .1)}
 .nimbus-nav[data-refract="on"] .nimbus-glass{-webkit-backdrop-filter:var(--n-refract,blur(2px)) saturate(1.2) brightness(1.08);backdrop-filter:var(--n-refract,blur(2px)) saturate(1.2) brightness(1.08)}
 .nimbus-water{position:absolute;left:${-PAD}px;top:${-PAD}px;z-index:-1;pointer-events:none}
 .nimbus-nav[data-gl="off"] .nimbus-water{display:none}
@@ -111,6 +113,13 @@ const NIMBUS_CSS = `
 .nimbus-nav[data-compact="true"] .nimbus-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:400px){.nimbus-nav[data-compact="true"] .nimbus-item{padding:0 11px}.nimbus-nav[data-compact="true"]{padding:5px;gap:1px}}
 @media (max-width:520px){.nimbus-nav:not([data-compact="false"]) .nimbus-item{padding:0 12px}.nimbus-nav:not([data-compact="false"]) .nimbus-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+.nimbus-nav[data-stacked="true"]{display:flex;width:min(calc(100vw - 24px),440px);gap:0}
+.nimbus-nav[data-stacked="true"]{--n-tint:rgba(255,255,255,.55)}
+.nimbus-nav[data-stacked="true"][data-tone="dark"]{--n-tint:rgb(var(--ink-rgb,9 12 24) / .5);--n-fg-soft:rgba(241,247,255,.78)}
+.nimbus-nav[data-stacked="true"] .nimbus-item{flex:1 1 0;min-width:0;height:54px;padding:0;flex-direction:column;justify-content:center;gap:6px;font-size:11px;font-weight:600}
+.nimbus-nav[data-stacked="true"] .nimbus-label{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:nowrap}
+.nimbus-nav[data-stacked="true"] .nv-ico svg{width:20px;height:20px}
+@media (max-width:350px){.nimbus-nav[data-stacked="true"] .nimbus-item{font-size:10px}}
 @media (prefers-reduced-motion:reduce){.nv-ico svg,.nv-ico::before,.nv-ico::after,.nv-door{animation:none!important;transition:none}}
 `
 
@@ -245,6 +254,7 @@ export function LiquidNavbar({
   onChange,
   tone = "light",
   compact,
+  stacked = false,
   sound = false,
   className,
   style,
@@ -463,7 +473,7 @@ export function LiquidNavbar({
     }
   }, [loop])
 
-  React.useLayoutEffect(() => { st.current.ready = false; measure() }, [compact, items.length])
+  React.useLayoutEffect(() => { st.current.ready = false; measure() }, [compact, stacked, items.length])
   React.useLayoutEffect(() => { measure() }, [measure])
   const measureRef = React.useRef(measure)
   measureRef.current = measure
@@ -669,6 +679,7 @@ export function LiquidNavbar({
       data-tone={tone}
       data-gl={gl}
       data-compact={compact === undefined ? undefined : String(compact)}
+      data-stacked={stacked ? "true" : undefined}
       data-refract={refract ? "on" : "off"}
       aria-label="Main"
       onKeyDown={onKeyDown}
@@ -677,7 +688,7 @@ export function LiquidNavbar({
       onPointerUp={(e) => finishDrag(e, false)}
       onPointerCancel={(e) => finishDrag(e, true)}
       onPointerLeave={() => { if (!st.current.dragging) { st.current.mouse.on = false; loop() } }}
-      style={{ ...(refract ? ({ "--n-refract": `url(#${refractId}) blur(2px)` } as React.CSSProperties) : undefined), ...style }}
+      style={{ ...(refract ? ({ "--n-refract": `url(#${refractId}) blur(${stacked ? 6 : 2}px)` } as React.CSSProperties) : undefined), ...style }}
     >
       <style dangerouslySetInnerHTML={{ __html: NIMBUS_CSS }} />
       {refract && (

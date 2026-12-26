@@ -338,6 +338,18 @@ export function RobotBeta({
   thoughtCount?: number;
 }) {
   const robotRef = useRef<HTMLDivElement>(null);
+  // Off screen the robot holds still: its idle bounce would redraw the page every frame.
+  const [onScreen, setOnScreen] = useState(false);
+  const onScreenRef = useRef(false);
+  useEffect(() => {
+    if (!robotRef.current) return;
+    const io = new IntersectionObserver(([entry]) => {
+      onScreenRef.current = entry.isIntersecting;
+      setOnScreen(entry.isIntersecting);
+    });
+    io.observe(robotRef.current);
+    return () => io.disconnect();
+  }, []);
   const [isBlinking, setIsBlinking] = useState(false);
   const [isJumping, setIsJumping] = useState(false);
   const isJumpingRef = useRef(false);
@@ -559,7 +571,7 @@ export function RobotBeta({
   // Periodic Idle Routine Variety (cool, proud, peek, dance, laser, wink, curious, shy, heart, double, vibrate, sleep)
   useEffect(() => {
     const idleTimer = setInterval(() => {
-      if (isJumpingRef.current || emotion === "thinking" || isListening) return;
+      if (!onScreenRef.current || isJumpingRef.current || emotion === "thinking" || isListening) return;
 
       const idleDuration = Date.now() - lastActiveRef.current;
       
@@ -888,7 +900,7 @@ export function RobotBeta({
 
       {/* Orbiting Dizzy Halo Markers ("Kebanyakan mikir / Pusing") */}
       <AnimatePresence>
-        {mood === "dizzy" && (
+        {mood === "dizzy" && onScreen && (
           <motion.div
             initial={{ opacity: 0, scale: 0.6 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -910,7 +922,7 @@ export function RobotBeta({
 
       {/* Floating Snooze Zzz */}
       <AnimatePresence>
-        {isSnoozing && (
+        {isSnoozing && onScreen && (
           <motion.div
             initial={{ opacity: 0, y: 0, x: 12 }}
             animate={{ opacity: [0, 1, 0], y: -34, x: [12, 22, 16] }}
@@ -952,9 +964,11 @@ export function RobotBeta({
         whileTap={{ scale: 0.93 }}
         title="Klik untuk ganti ekspresi lucu (joget/cool/pusing/malu/scan/ngintip), klik 2x untuk 360 spin!"
         className="relative flex flex-col items-center justify-center cursor-pointer px-2.5 pt-2 group"
-        animate={getMotionAnimation()}
+        animate={onScreen ? getMotionAnimation() : { y: 0, scaleY: 1 }}
         transition={
-          isJumping
+          !onScreen
+            ? { duration: 0 }
+            : isJumping
             ? {
                 duration:
                   jumpVariant === "dizzy"
@@ -1090,7 +1104,7 @@ export function RobotBeta({
                   isBlinking={isBlinking} 
                   offsetX={eyeOffset.x} 
                   offsetY={eyeOffset.y}
-                  mood={mood}
+                  mood={onScreen ? mood : "reading"}
                   isLeftEye={true}
                 />
                 <EyeLED 
@@ -1098,7 +1112,7 @@ export function RobotBeta({
                   isBlinking={isBlinking} 
                   offsetX={eyeOffset.x} 
                   offsetY={eyeOffset.y}
-                  mood={mood}
+                  mood={onScreen ? mood : "reading"}
                   isLeftEye={false}
                 />
               </div>

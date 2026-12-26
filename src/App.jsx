@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useId, lazy, Suspense } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, lazy } from "react";
 import { motion, useScroll, useTransform, useSpring, useMotionValue, animate } from "framer-motion";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -20,14 +20,19 @@ const BuildsPromptsShowcase = lazy(() => import("./components/ui/builds-prompts-
 import { LIQUID_GLASS_NAVBAR_PROMPT } from "./data/liquid-glass-navbar-prompt";
 import { LiquidNavbar, NimbusIcons } from "./components/ui/liquid-glass-navbar";
 import GalaxyBackdrop from "./components/ui/galaxy-backdrop";
-import PrismCometPreloader from "./components/ui/prism-comet-preloader";
+import ZaeLogo from "./components/ui/zae-logo";
+import ZaeLogoIntro from "./components/ui/zae-logo-intro";
+import { ParallaxScene, useSmoothScroll } from "./components/ui/parallax-scrolling";
+import { DotOrnithopter } from "./components/ui/dot-ornithopter";
+import { DesertScene } from "./components/ui/desert-scene";
+import { SongPlayer } from "./components/ui/song-player";
+import { SuitReveal } from "./components/ui/suit-reveal";
+import { SONG_CSS, useSong } from "./components/ui/song-themes";
+import IconFolder from "./components/ui/icon-folder";
+import { Deferred, startDeferred, flushDeferred, useSkipOffscreen } from "./components/ui/deferred";
 
 // ─── Asset URLs ───────────────────────────────────────────────────────────────
-const BG_IMAGE_1 =
-  "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260609_195923_b0ba8ace-1d1d-4f2c-9a28-1ab84b330680.png&w=1280&q=85";
-const BG_IMAGE_2 =
-  "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260609_201152_bba90a12-bf12-459f-91f0-51f237dbaf3b.png&w=1280&q=85";
-const PROFILE_PHOTO = "/Zae.jpg";
+const PROFILE_PHOTO = "/Zae.webp";
 
 const GLOBAL_CSS = `
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -39,16 +44,15 @@ const GLOBAL_CSS = `
   }
   body {
     font-family: 'Inter', sans-serif;
-    background: #000;
-    color: #fff;
+    color: var(--ink);
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
     -webkit-overflow-scrolling: touch;
   }
   .font-playfair { font-family: 'Playfair Display', serif; font-style: italic; }
   ::-webkit-scrollbar { width: 5px; }
-  ::-webkit-scrollbar-track { background: #000; }
-  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 10px; }
+  ::-webkit-scrollbar-track { background: rgb(var(--page)); }
+  ::-webkit-scrollbar-thumb { background: rgb(var(--surface) / 0.7); border-radius: 10px; }
 
   @keyframes heroReveal {
     0%  { opacity:0; transform:translateY(28px); filter:blur(12px); }
@@ -68,39 +72,32 @@ const GLOBAL_CSS = `
   }
 
   .hero-anim { opacity:0; animation-fill-mode:forwards; animation-timing-function:cubic-bezier(0.16,1,0.3,1); }
+  .zae-intro .hero-anim { animation-play-state:paused !important; }
+  .zae-landing .zae-title { filter:none !important; }
   .hero-reveal { animation-name:heroReveal; animation-duration:1.1s; }
   .hero-fade   { animation-name:heroFadeUp; animation-duration:1s; }
   .hero-zoom   { animation:heroZoom 1.8s cubic-bezier(0.16,1,0.3,1) forwards; }
   .float-anim  { animation: floatY 8s ease-in-out infinite; }
 
-  @keyframes floatRock {
-    0%, 100% { transform: translateY(0px) scale(1); }
-    50%      { transform: translateY(-12px) scale(1.02); }
-  }
-  .hero-rock-float {
-    animation: floatRock 6.5s ease-in-out infinite;
-    will-change: transform;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .hero-anim, .hero-zoom, .float-anim, .hero-rock-float { animation:none; opacity:1; }
+    .hero-anim, .hero-zoom, .float-anim { animation:none; opacity:1; }
   }
 
   .search-input-styled {
     width:100%; padding:14px 20px 14px 48px;
-    border-radius:9999px; border:1px solid rgba(255,255,255,0.12);
-    background:rgba(255,255,255,0.04); color:#fff; font-size:14px;
+    border-radius:9999px; border:1px solid rgb(var(--ink-rgb) / 0.13);
+    background:rgb(var(--surface) / 0.44); color:var(--ink); font-size:14px;
     outline:none; font-family:'Inter',sans-serif;
     transition: all 0.3s;
   }
-  .search-input-styled::placeholder { color: rgba(255,255,255,0.30); }
-  .search-input-styled:focus { border-color:rgba(232,112,42,0.5); background:rgba(255,255,255,0.06); }
+  .search-input-styled::placeholder { color: rgb(var(--ink-rgb) / 0.6); }
+  .search-input-styled:focus { border-color:rgb(var(--accent-rgb) / 0.5); background:rgb(var(--surface) / 0.48); }
 
   .tool-link-card { text-decoration:none; }
   .tool-link-card:hover .tool-card-inner {
-    border-color: rgba(232,112,42,0.40) !important;
-    background: rgba(255,255,255,0.12) !important;
-    box-shadow: 0 8px 32px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.20) !important;
+    border-color: rgb(var(--accent-rgb) / 0.40) !important;
+    background: rgb(var(--surface) / 0.63) !important;
+    box-shadow: 0 8px 32px rgb(var(--shade) / 0.11), inset 0 1px 0 rgb(255 255 255 / .6) !important;
     transform: translateY(-4px) !important;
   }
 
@@ -118,7 +115,7 @@ const GLOBAL_CSS = `
   .glass-panel::after {
     content: "";
     position: absolute; inset: 0; border-radius: inherit;
-    background: linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.03) 22%, rgba(255,255,255,0) 45%);
+    background: linear-gradient(155deg, rgb(255 255 255 / 0.6) 0%, rgb(255 255 255 / 0.12) 22%, rgb(255 255 255 / 0) 45%);
     pointer-events: none;
     z-index: 0;
   }
@@ -129,10 +126,6 @@ const GLOBAL_CSS = `
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
     }
-  }
-
-  .zae-hero-paused .hero-rock-float {
-    animation-play-state: paused !important;
   }
 
   /* Mobile / Low-end Phone Performance Optimizations */
@@ -146,7 +139,7 @@ const GLOBAL_CSS = `
       -webkit-backdrop-filter: none !important;
     }
     .glass-panel {
-      background: rgba(16, 16, 21, 0.90) !important;
+      background: rgb(var(--surface) / 0.9) !important;
     }
     .scroll-deco,
     .zae-ambient-noise {
@@ -170,7 +163,7 @@ const GLOBAL_CSS = `
   .zae-ai-body { min-width: 0; }
   .zae-ai-scroll { min-width: 0; }
   .zae-ai-scroll::-webkit-scrollbar { width: 4px; }
-  .zae-ai-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 10px; }
+  .zae-ai-scroll::-webkit-scrollbar-thumb { background: rgb(var(--surface) / 0.7); border-radius: 10px; }
   .zae-ai-input-row { min-width: 0; }
   .zae-ai-msg { min-width: 0; overflow-wrap: break-word; word-break: break-word; }
 
@@ -181,7 +174,7 @@ const GLOBAL_CSS = `
       padding: 12px 14px !important;
       gap: 10px !important;
       border-right: none !important;
-      border-bottom: 1px solid rgba(255,255,255,0.08);
+      border-bottom: 1px solid rgb(var(--ink-rgb) / 0.09);
     }
     .zae-ai-avatar-panel .zae-ai-orb { width: 44px !important; height: 44px !important; }
     .zae-ai-scroll { padding: 12px 12px 6px !important; max-height: 260px !important; }
@@ -280,8 +273,8 @@ const GLOBAL_CSS = `
   }
   .tools-control-card {
     border-radius: 28px;
-    border: 1px solid rgba(255,255,255,0.12);
-    background: rgba(255,255,255,0.04);
+    border: 1px solid rgb(var(--ink-rgb) / 0.13);
+    background: rgb(var(--surface) / 0.44);
     padding: clamp(24px, 3vw, 34px);
     display: flex;
     flex-direction: column;
@@ -292,8 +285,8 @@ const GLOBAL_CSS = `
     position: relative;
     min-width: 0;
     border-radius: 28px;
-    border: 1px solid rgba(255,255,255,0.10);
-    background: rgba(255,255,255,0.02);
+    border: 1px solid rgb(var(--ink-rgb) / 0.11);
+    background: rgb(var(--surface) / 0.39);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -332,7 +325,7 @@ const GLOBAL_CSS = `
   }
 
   /* ─── Atmospheric Studio Backdrop & Section Framing ─── */
-  body { background: #06060a; }
+  body { background: rgb(var(--page)); }
   @keyframes ambientDriftA {
     0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
     50%      { transform: translate3d(-4%, 4%, 0) scale(1.06); }
@@ -353,9 +346,9 @@ const GLOBAL_CSS = `
     position: absolute;
     inset: 0;
     background-image:
-      linear-gradient(to right, rgba(255,255,255,0.032) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,0.032) 1px, transparent 1px),
-      radial-gradient(circle, rgba(255,255,255,0.045) 1px, transparent 1px);
+      linear-gradient(to right, rgb(var(--ink-rgb) / 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--ink-rgb) / 0.04) 1px, transparent 1px),
+      radial-gradient(circle, rgb(var(--ink-rgb) / 0.05) 1px, transparent 1px);
     background-size: 72px 72px, 72px 72px, 24px 24px;
     -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.35) 70%, transparent 100%);
     mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.35) 70%, transparent 100%);
@@ -368,6 +361,8 @@ const GLOBAL_CSS = `
     background-size: 160px 160px;
   }
   .zae-section-divider::before { content: none; }
+  .zae-galaxy-full .zae-ambient { visibility: hidden; }
+  .zae-galaxy-full .zae-ambient > * { animation-play-state: paused; }
   @media (prefers-reduced-motion: reduce) {
     .zae-ambient-orb-a, .zae-ambient-orb-b { animation: none; }
   }
@@ -378,6 +373,7 @@ function AmbientBackdrop() {
   return (
     <div
       aria-hidden="true"
+      className="zae-ambient"
       style={{
         position: "fixed",
         inset: 0,
@@ -385,7 +381,7 @@ function AmbientBackdrop() {
         pointerEvents: "none",
         overflow: "hidden",
         background:
-          "linear-gradient(180deg, #06060a 0%, #0a0a11 38%, #07060b 72%, #050508 100%)",
+          "var(--page-bg)",
       }}
     >
       <div className="zae-ambient-grid" />
@@ -399,7 +395,7 @@ function AmbientBackdrop() {
           height: "min(72vw, 760px)",
           borderRadius: "50%",
           background:
-            "radial-gradient(closest-side, rgba(232,112,42,0.17) 0%, rgba(232,112,42,0.06) 48%, transparent 100%)",
+            "var(--glow-a)",
         }}
       />
       <div
@@ -412,7 +408,7 @@ function AmbientBackdrop() {
           height: "min(68vw, 720px)",
           borderRadius: "50%",
           background:
-            "radial-gradient(closest-side, rgba(79,70,229,0.13) 0%, rgba(56,189,248,0.045) 52%, transparent 100%)",
+            "var(--glow-b)",
         }}
       />
       <div
@@ -425,7 +421,7 @@ function AmbientBackdrop() {
           height: "min(64vw, 680px)",
           borderRadius: "50%",
           background:
-            "radial-gradient(closest-side, rgba(245,158,11,0.11) 0%, rgba(232,112,42,0.04) 50%, transparent 100%)",
+            "var(--glow-c)",
           animationDelay: "-12s",
         }}
       />
@@ -434,37 +430,8 @@ function AmbientBackdrop() {
   );
 }
 
-// ─── Logo ─────────────────────────────────────────────────────────────────────
-function LogoIcon({ size = 26, fill = "#fff", glow = false }) {
-  const gradId = "zae-prism-" + useId().replace(/:/g, "");
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      aria-hidden="true"
-      style={glow ? { filter: "drop-shadow(0 0 10px rgba(255, 106, 26, 0.55))" } : undefined}
-    >
-      <defs>
-        <linearGradient id={gradId} x1="40" y1="10" x2="8" y2="38" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffb02e" />
-          <stop offset="52%" stopColor="#e8702a" />
-          <stop offset="100%" stopColor="#ff6a1a" />
-        </linearGradient>
-      </defs>
-      {/* Top chamfered prism blade */}
-      <path d="M12 10H29L23 17H8L12 10Z" fill={fill} opacity="0.96" />
-      {/* Kinetic diagonal ember spine */}
-      <path d="M32 10H40L16 38H8L32 10Z" fill={`url(#${gradId})`} />
-      {/* Bottom chamfered prism blade */}
-      <path d="M25 31H40L36 38H19L25 31Z" fill={fill} opacity="0.96" />
-    </svg>
-  );
-}
-
 // ─── Scroll-linked Rotating Object (Compositor-accelerated, 0% CPU JS loop) ─────
-function ScrollSpin({ size = 280, accent = "#e8702a", reverse = false, dim = 1, variant = "orbit" }) {
+function ScrollSpin({ size = 280, accent = "var(--accent)", reverse = false, dim = 1, variant = "orbit" }) {
   const outerAnim = reverse ? "zaeSpinRev 40s linear infinite" : "zaeSpin 40s linear infinite";
   const midAnim = reverse ? "zaeSpin 24s linear infinite" : "zaeSpinRev 24s linear infinite";
 
@@ -480,7 +447,7 @@ function ScrollSpin({ size = 280, accent = "#e8702a", reverse = false, dim = 1, 
         </div>
         <div style={{ position:"absolute", inset:"20%", animation: midAnim, willChange:"transform" }}>
           <svg viewBox="0 0 200 200" width="100%" height="100%" fill="none">
-            <rect x="14" y="14" width="172" height="172" rx="12" transform="rotate(45 100 100)" stroke="#fff" strokeOpacity="0.30" strokeWidth="1.3" />
+            <rect x="14" y="14" width="172" height="172" rx="12" transform="rotate(45 100 100)" stroke="var(--ink)" strokeOpacity="0.30" strokeWidth="1.3" />
           </svg>
         </div>
       </>
@@ -496,7 +463,7 @@ function ScrollSpin({ size = 280, accent = "#e8702a", reverse = false, dim = 1, 
         </div>
         <div style={{ position:"absolute", inset:"22%", animation: midAnim, willChange:"transform" }}>
           <svg viewBox="0 0 200 200" width="100%" height="100%" fill="none">
-            <polygon points="100,12 182,168 18,168" stroke="#fff" strokeOpacity="0.28" strokeWidth="1.3" strokeLinejoin="round" />
+            <polygon points="100,12 182,168 18,168" stroke="var(--ink)" strokeOpacity="0.28" strokeWidth="1.3" strokeLinejoin="round" />
           </svg>
         </div>
       </>
@@ -507,7 +474,7 @@ function ScrollSpin({ size = 280, accent = "#e8702a", reverse = false, dim = 1, 
         <div style={{ position:"absolute", inset:0, animation: outerAnim, willChange:"transform" }}>
           <svg viewBox="0 0 200 200" width="100%" height="100%" fill="none">
             <circle cx="100" cy="100" r="96" stroke={accent} strokeOpacity="0.6" strokeWidth="2.2" strokeDasharray="66 224" strokeLinecap="round" />
-            <circle cx="100" cy="100" r="68" stroke="#fff" strokeOpacity="0.22" strokeWidth="1.4" strokeDasharray="36 180" strokeLinecap="round" />
+            <circle cx="100" cy="100" r="68" stroke="var(--ink)" strokeOpacity="0.22" strokeWidth="1.4" strokeDasharray="36 180" strokeLinecap="round" />
           </svg>
         </div>
         <div style={{ position:"absolute", inset:"14%", animation: midAnim, willChange:"transform" }}>
@@ -524,7 +491,7 @@ function ScrollSpin({ size = 280, accent = "#e8702a", reverse = false, dim = 1, 
       if ((r + c) % 2 === 0) {
         const key = `${r}-${c}`;
         const big = (r + c) % 4 === 0;
-        dots.push(<circle key={key} cx={cx} cy={cy} r={big ? 3.6 : 1.9} fill={big ? accent : "#fff"} fillOpacity={big ? 0.85 : 0.32} />);
+        dots.push(<circle key={key} cx={cx} cy={cy} r={big ? 3.6 : 1.9} fill={big ? accent : "var(--ink)"} fillOpacity={big ? 0.85 : 0.32} />);
       }
     }));
     shape = (
@@ -539,12 +506,12 @@ function ScrollSpin({ size = 280, accent = "#e8702a", reverse = false, dim = 1, 
           <svg viewBox="0 0 200 200" width="100%" height="100%" fill="none">
             <circle cx="100" cy="100" r="97" stroke={accent} strokeOpacity="0.55" strokeWidth="1.6" strokeDasharray="3 11" />
             <circle cx="100" cy="3" r="5.2" fill={accent} fillOpacity="0.9" />
-            <circle cx="100" cy="197" r="3.2" fill="#fff" fillOpacity="0.45" />
+            <circle cx="100" cy="197" r="3.2" fill="var(--ink)" fillOpacity="0.45" />
           </svg>
         </div>
         <div style={{ position:"absolute", inset:"16%", animation: midAnim, willChange:"transform" }}>
           <svg viewBox="0 0 200 200" width="100%" height="100%" fill="none">
-            <circle cx="100" cy="100" r="97" stroke="#fff" strokeOpacity="0.28" strokeWidth="1.3" />
+            <circle cx="100" cy="100" r="97" stroke="var(--ink)" strokeOpacity="0.28" strokeWidth="1.3" />
             <circle cx="196" cy="100" r="4" fill={accent} fillOpacity="0.75" />
           </svg>
         </div>
@@ -560,25 +527,6 @@ function ScrollSpin({ size = 280, accent = "#e8702a", reverse = false, dim = 1, 
   );
 }
 
-// ─── Reveal Layer (GPU Gradient Mask — Zero CPU Canvas toDataURL) ─────────────
-function RevealLayer({ image, revealRef }) {
-  return (
-    <div
-      ref={revealRef}
-      className="hero-rock-float"
-      style={{
-        position: "absolute",
-        inset: 0,
-        backgroundImage: `url('${image}')`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        zIndex: 30,
-        pointerEvents: "none",
-      }}
-    />
-  );
-}
-
 // ─── Navigation ───────────────────────────────────────────────────────────────
 const NAV_LINKS = [
   { label: "Home",       href: "#hero",       icon: NimbusIcons.home,  fx: "glow" },
@@ -591,14 +539,23 @@ const NAV_LINKS = [
 function Nav({ unlocked }) {
   const [active, setActive] = useState("Home");
   const [scrolled, setScrolled] = useState(false);
+  // The bar is over the hero or the storyline, which have a deep sky behind them.
+  const [place, setPlace] = useState("hero");
+  const { deepSky } = useSong();
+  const onDeep = place === "story" || (place === "hero" && deepSky);
   const [isCompact, setIsCompact] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 960 : false
   );
 
+  // Too narrow for the full bar with labels beside the icons
+  const [isPhone, setIsPhone] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 640 : false
+  );
+
   useEffect(() => {
     const syncCompact = () => {
-      const next = window.innerWidth < 960;
-      setIsCompact((prev) => (prev === next ? prev : next));
+      setIsCompact(window.innerWidth < 960);
+      setIsPhone(window.innerWidth < 640);
     };
     syncCompact();
     window.addEventListener("resize", syncCompact, { passive: true });
@@ -607,23 +564,40 @@ function Nav({ unlocked }) {
 
   useEffect(() => {
     let rafId = 0;
-    const syncNav = () => {
-      rafId = 0;
-      const y = window.scrollY;
-      setScrolled((prev) => (prev === (y > 20) ? prev : y > 20));
-      if (window.__zaeNavScrolling) return;
-      if (y < 120) {
-        setActive((prev) => (prev === "Home" ? prev : "Home"));
-        return;
+    // Section positions, measured again only when the page changes height.
+    let entries = null;
+    const measureEntries = (y) => {
+      const box = document.getElementById("experience");
+      if (box) {
+        const { top, bottom } = (box.parentElement?.classList.contains("pin-spacer") ? box.parentElement : box).getBoundingClientRect();
+        story = [top + y - window.innerHeight * 0.4, bottom + y - window.innerHeight * 0.5];
       }
-      const probe = y + window.innerHeight * 0.35;
-      const entries = NAV_LINKS.map(({ label, href }) => {
+      return NAV_LINKS.map(({ label, href }) => {
         const id = href.slice(1);
         const el = document.getElementById(id);
         if (!el) return null;
         const target = el.parentElement?.classList?.contains("pin-spacer") ? el.parentElement : el;
         return { label, top: target.getBoundingClientRect().top + y };
       }).filter(Boolean).sort((a, b) => a.top - b.top);
+    };
+    let story = [Infinity, Infinity];
+    const placeAt = (y) => {
+      if (y < window.innerHeight * 0.62) return "hero";
+      return y > story[0] && y < story[1] ? "story" : "page";
+    };
+    const syncNav = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      setScrolled((prev) => (prev === (y > 20) ? prev : y > 20));
+      if (!entries) entries = measureEntries(y);
+      setPlace(placeAt(y));
+      if (window.__zaeNavScrolling) return;
+      if (y < 120) {
+        setActive((prev) => (prev === "Home" ? prev : "Home"));
+        return;
+      }
+      const probe = y + window.innerHeight * 0.35;
+      if (!entries) entries = measureEntries(y);
 
       let current = "Home";
       for (const entry of entries) {
@@ -642,10 +616,14 @@ function Nav({ unlocked }) {
       if (found) setActive(found.label);
     };
 
+    const ro = new ResizeObserver(() => { entries = null; });
+    ro.observe(document.body);
+
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("zae-nav-scroll-end", syncNav);
     window.addEventListener("zae-nav-active", onNavActive);
     return () => {
+      ro.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("zae-nav-scroll-end", syncNav);
       window.removeEventListener("zae-nav-active", onNavActive);
@@ -658,7 +636,7 @@ function Nav({ unlocked }) {
   return (
     <>
       <nav
-        className="zae-top-nav"
+        className={`zae-top-nav ${scrolled ? "is-scrolled" : ""}`}
         style={{
           position: "fixed",
           top: 0,
@@ -670,21 +648,21 @@ function Nav({ unlocked }) {
           justifyContent: "space-between",
           padding: scrolled ? "12px 24px" : "16px 24px",
           background: scrolled
-            ? "linear-gradient(180deg, rgba(5,5,9,0.72) 0%, rgba(5,5,9,0.22) 70%, rgba(5,5,9,0) 100%)"
+            ? "linear-gradient(180deg, rgb(var(--nav-veil) / 0.8) 0%, rgb(var(--nav-veil) / 0.3) 70%, rgb(var(--nav-veil) / 0) 100%)"
             : "transparent",
-          transition: "padding 0.35s cubic-bezier(0.16,1,0.3,1), background 0.35s cubic-bezier(0.16,1,0.3,1)",
+          color: onDeep ? "#fff6ea" : "var(--ink)",
+          "--nav-veil": onDeep ? "var(--dusk)" : "var(--page)",
+          transition: "color 0.35s ease, padding 0.35s cubic-bezier(0.16,1,0.3,1), background 0.35s cubic-bezier(0.16,1,0.3,1)",
         }}
       >
         {/* Logo */}
         <a href="#hero" style={{ display:"flex",alignItems:"center",gap:10,position:"relative",zIndex:2 }} onClick={() => setActive("Home")}>
-          <LogoIcon size={24} />
-          <span style={{ color:"#fff",fontSize:19,lineHeight:1,letterSpacing:"-0.02em",display:"flex",alignItems:"baseline",gap:4 }}>
-            <span style={{ fontWeight:700,fontFamily:"'Inter',sans-serif" }}>Zae</span>
-            <span className="font-playfair" style={{ fontSize:18,opacity:0.85 }}>Labs</span>
-          </span>
+          <ZaeLogo height={44} ink="currentColor" />
         </a>
 
-        {/* Follow CTA — consistent on desktop & mobile */}
+        {/* Song + Follow CTA — consistent on desktop & mobile */}
+        <div style={{ display:"flex",alignItems:"center",gap:10,position:"relative",zIndex:2 }}>
+        {unlocked && <SongPlayer />}
         <a
           href="https://www.instagram.com/irsyazaelani/"
           target="_blank"
@@ -692,15 +670,16 @@ function Nav({ unlocked }) {
           className="zae-follow-btn"
           style={{
             position:"relative", zIndex:2,
-            background:"#fff", color:"#111", fontSize:13, fontWeight:600,
+            background:"var(--ink)", color:"rgb(var(--surface))", fontSize:13, fontWeight:600,
             padding:"10px 22px", borderRadius:9999, transition:"background 0.25s ease, opacity 0.45s ease, transform 0.45s ease",
             opacity: unlocked ? 1 : 0,
             pointerEvents: unlocked ? "auto" : "none",
             transform: unlocked ? "translateY(0px)" : "translateY(-12px)",
           }}
-          onMouseEnter={e => e.currentTarget.style.background="#f0f0f0"}
-          onMouseLeave={e => e.currentTarget.style.background="#fff"}
+          onMouseEnter={e => e.currentTarget.style.background="var(--accent)"}
+          onMouseLeave={e => e.currentTarget.style.background="var(--ink)"}
         >Follow</a>
+        </div>
       </nav>
 
       {/* Unified Liquid Glass Nav Bar — centered top on PC (>=960px), floating bottom dock on mobile (<960px) */}
@@ -721,8 +700,9 @@ function Nav({ unlocked }) {
         }}
       >
         <LiquidNavbar
-          tone="dark"
-          compact={isCompact}
+          tone={onDeep ? "dark" : "light"}
+          compact={false}
+          stacked={isPhone}
           items={NAV_LINKS}
           active={activeIndex}
           onChange={(_idx, item) => setActive(item.label)}
@@ -740,7 +720,9 @@ function Nav({ unlocked }) {
         @media(max-width:959px){
           .zae-top-nav {
             padding: 12px 18px !important;
-            background: linear-gradient(180deg, rgba(5,5,9,0.78) 0%, rgba(5,5,9,0.28) 72%, rgba(5,5,9,0) 100%) !important;
+          }
+          .zae-top-nav.is-scrolled {
+            background: linear-gradient(180deg, rgb(var(--nav-veil) / 0.84) 0%, rgb(var(--nav-veil) / 0.34) 72%, rgb(var(--nav-veil) / 0) 100%) !important;
           }
           .zae-follow-btn {
             padding: 8px 16px !important;
@@ -749,8 +731,7 @@ function Nav({ unlocked }) {
           .zae-liquid-dock,
           .zae-liquid-dock.is-scrolled {
             top: auto;
-            bottom: max(14px, env(safe-area-inset-bottom));
-            max-width: calc(100vw - 16px);
+            bottom: max(12px, env(safe-area-inset-bottom));
           }
         }
       `}</style>
@@ -759,44 +740,46 @@ function Nav({ unlocked }) {
 }
 
 // ─── Animated Zae Labs Title (Interactive Kinetic Glyphs) ──────────────────────
+// The logo intro flies its letters onto the [data-hero-glyph] elements, so they stay still at load.
 function AnimatedZaeLabsTitle() {
+  const { accent, deepSky } = useSong();
   const letters = [
-    { char: "Z", delay: 0.05 },
-    { char: "a", delay: 0.10 },
-    { char: "e", delay: 0.15 },
-    { char: "\u00A0", delay: 0.20 },
-    { char: "L", delay: 0.25 },
-    { char: "a", delay: 0.30 },
-    { char: "b", delay: 0.35 },
-    { char: "s", delay: 0.40 },
-    { char: ".", delay: 0.45, isDot: true },
+    { char: "Z" },
+    { char: "a" },
+    { char: "e" },
+    { char: "\u00A0" },
+    { char: "L" },
+    { char: "a" },
+    { char: "b" },
+    { char: "s" },
+    { char: ".", isDot: true },
   ];
 
   return (
-    <h1 style={{ color: "#fff", lineHeight: 0.95, margin: 0, userSelect: "none" }}>
+    <h1 style={{ color: deepSky ? "#fff" : "var(--ink)", lineHeight: 0.95, margin: 0, userSelect: "none" }}>
       <span
+        className="zae-title"
         style={{
           display: "inline-flex",
           alignItems: "baseline",
-          fontSize: "clamp(56px, 10vw, 128px)",
+          fontSize: "var(--title)",
           fontWeight: 700,
           letterSpacing: "-0.05em",
           cursor: "default",
-          filter: "drop-shadow(0 10px 30px rgba(0,0,0,0.6))",
+          filter: "drop-shadow(0 10px 30px rgba(0,0,0,0.25))",
+          transition: "filter 0.8s ease",
         }}
       >
-        {letters.map(({ char, delay, isDot }, idx) => (
+        {letters.map(({ char, isDot }, idx) => (
           <motion.span
             key={idx}
             className={isDot ? "font-playfair" : ""}
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.72, delay, ease: [0.16, 1, 0.3, 1] }}
+            data-hero-glyph={char === "\u00A0" ? undefined : ""}
             whileHover={{
               y: -14,
               scale: 1.14,
-              color: "#e8702a",
-              textShadow: "0 0 40px rgba(232, 112, 42, 0.8), 0 0 80px rgba(232, 112, 42, 0.4)",
+              color: accent,
+              textShadow: `0 0 40px ${accent}cc, 0 0 80px ${accent}66`,
               transition: { duration: 0.2 },
             }}
             style={{
@@ -815,232 +798,45 @@ function AnimatedZaeLabsTitle() {
 }
 
 // ─── Hero (Zae Labs) ─────────────────────────────────────────────────────────
-function HeroSection({ unlocked, setUnlocked }) {
-  const heroRef = useRef(null);
-  const revealRef = useRef(null);
-  const mouseRef = useRef({ x: -999, y: -999 });
-  const smoothRef = useRef({ x: -999, y: -999 });
-  const radiusRef = useRef(180);
-
-  useEffect(() => {
-    let lastActiveTime = 0;
-    let isUserActive = false;
-    let animId = null;
-    let lastNow = 0;
-    let lastMobilePaint = 0;
-    let isVisible = true;
-    const lastPainted = { x: -9999, y: -9999, r: -1 };
-
-    const updateRadius = () => {
-      if (typeof window === "undefined") return;
-      const w = window.innerWidth;
-      radiusRef.current = w < 480 ? 105 : w < 768 ? 125 : 180;
-    };
-    updateRadius();
-
-    const paintMask = (x, y, r) => {
-      const div = revealRef.current;
-      if (!div) return;
-      if (x === lastPainted.x && y === lastPainted.y && r === lastPainted.r) return;
-      lastPainted.x = x;
-      lastPainted.y = y;
-      lastPainted.r = r;
-      const mask = `radial-gradient(circle ${r}px at ${x}px ${y}px, black 0%, black 42%, rgba(0,0,0,0.55) 72%, transparent 100%)`;
-      div.style.maskImage = mask;
-      div.style.webkitMaskImage = mask;
-    };
-
-    const onPointerMove = (e) => {
-      mouseRef.current.x = e.clientX;
-      mouseRef.current.y = e.clientY;
-      isUserActive = true;
-      lastActiveTime = performance.now();
-    };
-
-    const onPointerDown = (e) => {
-      mouseRef.current.x = e.clientX;
-      mouseRef.current.y = e.clientY;
-      smoothRef.current.x = e.clientX;
-      smoothRef.current.y = e.clientY;
-      isUserActive = true;
-      lastActiveTime = performance.now();
-    };
-
-    const onTouchStart = (e) => {
-      if (e.touches && e.touches[0]) {
-        const tx = e.touches[0].clientX;
-        const ty = e.touches[0].clientY;
-        mouseRef.current.x = tx;
-        mouseRef.current.y = ty;
-        // Instantly move spotlight to tapped spot so reveal circle appears right under touch
-        smoothRef.current.x = tx;
-        smoothRef.current.y = ty;
-        isUserActive = true;
-        lastActiveTime = performance.now();
-      }
-    };
-
-    const onTouchMove = (e) => {
-      if (e.touches && e.touches[0]) {
-        mouseRef.current.x = e.touches[0].clientX;
-        mouseRef.current.y = e.touches[0].clientY;
-        isUserActive = true;
-        lastActiveTime = performance.now();
-      }
-    };
-
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    window.addEventListener("pointerdown", onPointerDown, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("resize", updateRadius, { passive: true });
-
-    // Initial position at center of viewport
-    const initX = typeof window !== "undefined" ? window.innerWidth * 0.5 : 500;
-    const initY = typeof window !== "undefined" ? window.innerHeight * 0.44 : 350;
-    smoothRef.current.x = initX;
-    smoothRef.current.y = initY;
-    mouseRef.current.x = initX;
-    mouseRef.current.y = initY;
-    paintMask(Math.round(initX), Math.round(initY), radiusRef.current);
-
-    const loop = (now) => {
-      if (!isVisible) {
-        animId = null;
-        lastNow = 0;
-        return;
-      }
-
-      const dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)) : 1 / 60;
-      lastNow = now;
-
-      const isIdle = (now - lastActiveTime) > 2200;
-      let targetX = mouseRef.current.x;
-      let targetY = mouseRef.current.y;
-
-      // Ambient continuous floating loop when user is idle or on initial load / mobile
-      if (isIdle || !isUserActive) {
-        const cx = typeof window !== "undefined" ? window.innerWidth * 0.5 : 500;
-        const cy = typeof window !== "undefined" ? window.innerHeight * 0.44 : 350;
-        const t = now * 0.0016;
-        const isSmall = typeof window !== "undefined" && window.innerWidth < 600;
-        targetX = cx + Math.sin(t) * (isSmall ? 40 : 80);
-        targetY = cy + Math.cos(t * 0.8) * (isSmall ? 25 : 45);
-      }
-
-      const k = 1 - Math.exp(-dt * 10.5);
-      smoothRef.current.x += (targetX - smoothRef.current.x) * k;
-      smoothRef.current.y += (targetY - smoothRef.current.y) * k;
-
-      const isIdleNow = isIdle || !isUserActive;
-      const idleInterval = typeof window !== "undefined" && window.innerWidth < 768 ? 64 : 44;
-      if (!isIdleNow || (now - lastMobilePaint) >= idleInterval) {
-        lastMobilePaint = now;
-        paintMask(
-          Math.round(smoothRef.current.x),
-          Math.round(smoothRef.current.y),
-          radiusRef.current
-        );
-      }
-
-      animId = requestAnimationFrame(loop);
-    };
-
-    const startLoop = () => {
-      if (!animId && isVisible && document.visibilityState === "visible") {
-        lastNow = 0;
-        animId = requestAnimationFrame(loop);
-      }
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") startLoop();
-      else if (animId) {
-        cancelAnimationFrame(animId);
-        animId = null;
-        lastNow = 0;
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    let io = null;
-    if (heroRef.current && typeof IntersectionObserver !== "undefined") {
-      io = new IntersectionObserver(
-        (entries) => {
-          isVisible = entries[0]?.isIntersecting ?? true;
-          heroRef.current?.classList.toggle("zae-hero-paused", !isVisible);
-          if (isVisible) startLoop();
-          else if (animId) {
-            cancelAnimationFrame(animId);
-            animId = null;
-            lastNow = 0;
-          }
-        },
-        { threshold: 0.01 }
-      );
-      io.observe(heroRef.current);
-    }
-
-    startLoop();
-
-    return () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("resize", updateRadius);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      io?.disconnect();
-      if (animId) cancelAnimationFrame(animId);
-    };
-  }, []);
-
+function HeroSection() {
+  const { deepSky } = useSong();
+  const lineShadow = deepSky ? "0 1px 14px rgba(40,10,6,0.6)" : "0 1px 12px rgb(var(--surface) / 0.8)";
+  const lineColor = deepSky ? "#fff6ea" : "var(--ink)";
   return (
-    <section ref={heroRef} id="hero" style={{ position: "relative", width: "100%", overflow: "hidden", height: "100svh", minHeight: 580, background: "transparent" }}>
-      {/* ─── Continuously Floating & Breathing Interactive Stone Graphic (BG_IMAGE_1 + BG_IMAGE_2) ─── */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 10,
-          maskImage: "linear-gradient(to bottom, black 0%, black 76%, transparent 100%)",
-          WebkitMaskImage: "linear-gradient(to bottom, black 0%, black 76%, transparent 100%)",
-        }}
-      >
-        <div className="hero-zoom hero-rock-float" style={{ position: "absolute", inset: 0, backgroundImage: `url('${BG_IMAGE_1}')`, backgroundSize: "cover", backgroundPosition: "center", zIndex: 10 }} />
-        <RevealLayer image={BG_IMAGE_2} revealRef={revealRef} />
-      </div>
-
-      {/* ─── Animated Zae Labs Title (with interactive kinetic glyphs) ─── */}
-      <div style={{ position: "absolute", top: "14%", left: 0, right: 0, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", padding: "0 20px", pointerEvents: "auto", zIndex: 50 }}>
-        <AnimatedZaeLabsTitle />
-        <span className="hero-anim hero-fade" style={{ display: "block", marginTop: 20, fontSize: "clamp(16px, 2.2vw, 22px)", color: "rgba(255,255,255,0.85)", fontWeight: 600, letterSpacing: "-0.01em", animationDelay: "0.42s", pointerEvents: "none" }}>
-          Ideas engineered into real digital products.
-        </span>
-        <span className="hero-anim hero-fade" style={{ display: "block", marginTop: 10, fontSize: "clamp(13px, 1.6vw, 16px)", color: "rgba(255,255,255,0.50)", letterSpacing: "0.01em", animationDelay: "0.55s", pointerEvents: "none" }}>
-          Do your best today.
-        </span>
-      </div>
-
+    <ParallaxScene
+      id="hero"
+      title={
+        <>
+          <span className="hero-anim hero-fade" style={{ display: "block", fontSize: "clamp(13px, 1.6vw, 16px)", color: lineColor, letterSpacing: "0.01em", textShadow: lineShadow, animationDelay: "0.55s", pointerEvents: "none" }}>
+            Do your best today.
+          </span>
+          <span className="hero-anim hero-fade" style={{ display: "block", margin: "8px 0 14px", fontSize: "clamp(16px, 2.2vw, 22px)", color: lineColor, fontWeight: 600, letterSpacing: "-0.01em", textShadow: lineShadow, animationDelay: "0.42s", pointerEvents: "none" }}>
+            Ideas engineered into real digital products.
+          </span>
+          <AnimatedZaeLabsTitle />
+        </>
+      }
+    >
       {/* Bottom left */}
       <div className="hero-anim hero-fade hero-bl" style={{ position: "absolute", bottom: 56, left: 56, maxWidth: 260, zIndex: 50, animationDelay: "0.7s" }}>
-        <p style={{ fontSize: 14, color: "rgba(255,255,255,0.80)", lineHeight: 1.65 }}>
+        <p style={{ fontSize: 14, color: "rgb(var(--ink-rgb) / 0.9)", lineHeight: 1.65 }}>
           Zae Labs builds practical AI workflows, web experiments, and prompt systems that help creators build faster with modern tools.
         </p>
       </div>
 
       {/* Bottom right */}
       <div className="hero-anim hero-fade hero-br" style={{ position: "absolute", bottom: 40, right: 56, maxWidth: 260, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 12, zIndex: 50, animationDelay: "0.85s" }}>
-        <p style={{ fontSize: 14, color: "rgba(255,255,255,0.80)", lineHeight: 1.65 }}>
+        <p style={{ fontSize: 14, color: "rgb(var(--ink-rgb) / 0.9)", lineHeight: 1.65 }}>
           Every great product starts with a single decision. Explore the work, and see what's possible when ideas meet execution.
         </p>
       </div>
 
       <style>{`
-        @media(max-width:600px){ .hero-bl{display:none!important;} }
-        @media(max-width:767px){ .hero-br{right:20px!important;left:20px!important;max-width:100%!important;bottom:84px!important;} }
+        /* keep the copy clear of the bottom dock */
+        @media(max-width:959px){ .hero-bl,.hero-br{bottom:calc(104px + env(safe-area-inset-bottom))!important;} }
+        @media(max-width:767px){ .hero-bl{display:none!important;} .hero-br{right:20px!important;left:20px!important;max-width:100%!important;} }
       `}</style>
-    </section>
+    </ParallaxScene>
   );
 }
 
@@ -1055,31 +851,32 @@ const SOCIAL_LINKS = [
 function PortfolioPhoto() {
   return (
     <div className="portfolio-photo-col" style={{ display:"flex",justifyContent:"center",alignItems:"center" }}>
-      <div className="portfolio-photo-wrap photo-reveal" style={{ position:"relative", maxWidth:420, width:"100%" }}>
+      <div className="portfolio-photo-wrap photo-reveal" style={{ touchAction:"pan-y", position:"relative", maxWidth:420, width:"100%" }}>
         <img src={PROFILE_PHOTO} alt="Irsya Zaelani"
           className="portfolio-photo-img"
           loading="lazy"
           decoding="async"
-          style={{ display:"block", width:"100%", aspectRatio:"4/5", objectFit:"cover", borderRadius:24, border:"1px solid rgba(255,255,255,0.10)", boxShadow:"0 24px 60px rgba(0,0,0,0.6)" }}
+          style={{ display:"block", width:"100%", aspectRatio:"4/5", objectFit:"cover", borderRadius:24, border:"1px solid rgb(var(--ink-rgb) / 0.11)", boxShadow:"0 24px 60px rgb(var(--shade) / 0.22)" }}
           onError={e => { e.currentTarget.style.display="none"; }}
         />
+        <SuitReveal />
 
         {/* Overlapping info card */}
         <div className="glass-panel portfolio-info-card" style={{
           position:"absolute", right:"-12%", bottom:"-8%", width:"70%", minWidth:220,
-          borderRadius:24, border:"1px solid rgba(255,255,255,0.18)", background:"rgba(15,15,15,0.75)",
+          borderRadius:24, border:"1px solid rgb(var(--ink-rgb) / 0.2)", background:"rgb(var(--surface) / 0.82)",
           backdropFilter:"blur(20px) saturate(180%)", WebkitBackdropFilter:"blur(20px) saturate(180%)",
-          boxShadow:"0 20px 50px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.12)",
+          boxShadow:"0 20px 50px rgb(var(--shade) / 0.18), inset 0 1px 0 rgb(255 255 255 / .6)",
           padding:"22px 22px 18px",
         }}>
-          <p style={{ fontSize:16,fontWeight:700,color:"#fff",letterSpacing:"-0.02em" }}>Irsya Zaelani</p>
-          <p style={{ fontSize:12,color:"rgba(255,255,255,0.50)",marginTop:2 }}>Tech Enthusiast · IPB University</p>
+          <p style={{ fontSize:16,fontWeight:700,color:"var(--ink)",letterSpacing:"-0.02em" }}>Irsya Zaelani</p>
+          <p style={{ fontSize:12,color:"rgb(var(--ink-rgb) / 0.72)",marginTop:2 }}>Tech Enthusiast · IPB University</p>
           <div style={{ display:"flex",gap:8,marginTop:16 }}>
             {SOCIAL_LINKS.map(s => (
               <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label}
-                style={{ width:30,height:30,borderRadius:"50%",background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,transition:"all 0.25s" }}
-                onMouseEnter={e => { e.currentTarget.style.background="#e8702a"; e.currentTarget.style.borderColor="#e8702a"; }}
-                onMouseLeave={e => { e.currentTarget.style.background="rgba(255,255,255,0.08)"; e.currentTarget.style.borderColor="rgba(255,255,255,0.15)"; }}
+                style={{ width:30,height:30,borderRadius:"50%",background:"rgb(var(--surface) / 0.53)",border:"1px solid rgb(var(--ink-rgb) / 0.17)",color:"var(--ink)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,transition:"all 0.25s" }}
+                onMouseEnter={e => { e.currentTarget.style.background="var(--accent)"; e.currentTarget.style.borderColor="var(--accent)"; }}
+                onMouseLeave={e => { e.currentTarget.style.background="rgb(var(--surface) / 0.53)"; e.currentTarget.style.borderColor="rgb(var(--ink-rgb) / 0.17)"; }}
               >{s.icon}</a>
             ))}
           </div>
@@ -1113,36 +910,37 @@ function PortfolioHero() {
   }, []);
 
   return (
-    <section id="portfolio" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"120px clamp(20px, 5vw, 56px) 80px",minHeight:"100vh",display:"flex",alignItems:"center",overflow:"hidden" }}>
+    <section id="portfolio" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"var(--ink)",padding:"120px clamp(20px, 5vw, 56px) clamp(330px,33vw,640px)",minHeight:"100vh",display:"flex",alignItems:"center" }}>
+      <DesertScene name="thopter" focus={0.9} height={865} />
       <div className="portfolio-deco-orbit" style={{ position:"absolute",top:"10%",left:"2%",opacity:0.85 }}>
         <ScrollSpin size={180} reverse variant="orbit" />
       </div>
       <div className="portfolio-deco-triangle" style={{ position:"absolute",bottom:"6%",right:"3%",opacity:0.7 }}>
-        <ScrollSpin size={150} accent="#ffffff" dim={0.7} variant="triangle" />
+        <ScrollSpin size={150} accent="var(--ink)" dim={0.7} variant="triangle" />
       </div>
-      <div id="portfolio-hero-trigger" style={{ maxWidth:1152,margin:"0 auto",width:"100%",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(300px,100%),1fr))",gap:64,alignItems:"center" }}>
+      <div id="portfolio-hero-trigger" style={{ position:"relative",zIndex:1,maxWidth:1152,margin:"0 auto",width:"100%",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(300px,100%),1fr))",gap:64,alignItems:"center" }}>
         {/* Left text */}
         <div className="portfolio-text-col">
-          <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:20 }}>Portfolio</p>
+          <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"var(--accent)",fontWeight:600,marginBottom:20 }}>Portfolio</p>
           <h2 style={{ fontSize:"clamp(36px,5vw,60px)",fontWeight:600,letterSpacing:"-0.05em",lineHeight:1.05,marginBottom:12 }}>
             Hello, I'm <span style={{ fontWeight:700 }}>Irsya Zaelani</span>
           </h2>
-          <h3 style={{ fontSize:"clamp(16px,2vw,20px)",color:"rgba(255,255,255,0.55)",fontWeight:400,marginBottom:28 }}>
-            Tech Enthusiast & Student at <span style={{ color:"#fff",fontWeight:600 }}>IPB University</span>
+          <h3 style={{ fontSize:"clamp(16px,2vw,20px)",color:"rgb(var(--ink-rgb) / 0.75)",fontWeight:400,marginBottom:28 }}>
+            Tech Enthusiast & Student at <span style={{ color:"var(--ink)",fontWeight:600 }}>IPB University</span>
           </h3>
-          <p style={{ fontSize:15,color:"rgba(255,255,255,0.65)",lineHeight:1.8,maxWidth:520,marginBottom:36,display:"grid" }}>
+          <p style={{ fontSize:15,color:"rgb(var(--ink-rgb) / 0.81)",lineHeight:1.8,maxWidth:520,marginBottom:36,display:"grid" }}>
             <span aria-hidden="true" style={{ gridArea:"1 / 1", visibility:"hidden" }}>{fullText}|</span>
             <span style={{ gridArea:"1 / 1" }}>{typed}<span style={{ opacity:0.5 }}>|</span></span>
           </p>
           <div style={{ display:"flex",gap:12,flexWrap:"wrap" }}>
-            <a href="#experience" className="zae-mobile-flat" style={{ display:"inline-flex",alignItems:"center",gap:10,padding:"13px 26px",background:"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.20)",color:"#fff",borderRadius:9999,fontSize:14,fontWeight:500,transition:"all 0.3s",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)" }}
-              onMouseEnter={e => { e.currentTarget.style.background="#fff"; e.currentTarget.style.color="#000"; e.currentTarget.style.borderColor="#fff"; }}
-              onMouseLeave={e => { e.currentTarget.style.background="rgba(255,255,255,0.05)"; e.currentTarget.style.color="#fff"; e.currentTarget.style.borderColor="rgba(255,255,255,0.20)"; }}>
+            <a href="#experience" className="zae-mobile-flat" style={{ display:"inline-flex",alignItems:"center",gap:10,padding:"13px 26px",background:"rgb(var(--surface) / 0.51)",border:"1px solid rgb(var(--ink-rgb) / 0.22)",color:"var(--ink)",borderRadius:9999,fontSize:14,fontWeight:500,transition:"all 0.3s",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)" }}
+              onMouseEnter={e => { e.currentTarget.style.background="var(--ink)"; e.currentTarget.style.color="rgb(var(--surface))"; e.currentTarget.style.borderColor="var(--ink)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background="rgb(var(--surface) / 0.46)"; e.currentTarget.style.color="var(--ink)"; e.currentTarget.style.borderColor="rgb(var(--ink-rgb) / 0.22)"; }}>
               <GraduationCap size={16} /> Get to Know Me
             </a>
-            <a href="#tools" className="zae-mobile-flat" style={{ display:"inline-flex",alignItems:"center",gap:10,padding:"13px 26px",background:"rgba(232,112,42,0.14)",border:"1px solid rgba(232,112,42,0.35)",color:"#e8702a",borderRadius:9999,fontSize:14,fontWeight:500,transition:"all 0.3s",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)" }}
-              onMouseEnter={e => { e.currentTarget.style.background="#e8702a"; e.currentTarget.style.color="#fff"; e.currentTarget.style.borderColor="#e8702a"; }}
-              onMouseLeave={e => { e.currentTarget.style.background="rgba(232,112,42,0.10)"; e.currentTarget.style.color="#e8702a"; e.currentTarget.style.borderColor="rgba(232,112,42,0.35)"; }}>
+            <a href="#tools" className="zae-mobile-flat" style={{ display:"inline-flex",alignItems:"center",gap:10,padding:"13px 26px",background:"rgb(var(--accent-rgb) / 0.14)",border:"1px solid rgb(var(--accent-rgb) / 0.35)",color:"var(--accent)",borderRadius:9999,fontSize:14,fontWeight:500,transition:"all 0.3s",backdropFilter:"blur(20px) saturate(180%)",WebkitBackdropFilter:"blur(20px) saturate(180%)" }}
+              onMouseEnter={e => { e.currentTarget.style.background="var(--accent)"; e.currentTarget.style.color="#fff"; e.currentTarget.style.borderColor="var(--accent)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background="rgb(var(--accent-rgb) / 0.10)"; e.currentTarget.style.color="var(--accent)"; e.currentTarget.style.borderColor="rgb(var(--accent-rgb) / 0.35)"; }}>
               <Wrench size={16} /> My Tools
             </a>
           </div>
@@ -1159,6 +957,83 @@ function PortfolioHero() {
           .portfolio-info-card { padding:16px 16px 14px !important; }
           .portfolio-photo-col { order:1; }
           .portfolio-text-col { order:2; }
+        }
+      `}</style>
+    </section>
+  );
+}
+
+// ─── Builds: folders with the things Zae Labs made ────────────────────────────
+// Opens the project sheet of the Prompts section on top of the current page.
+// That section mounts a moment after the page opens, so an early tap waits for it.
+const openBuild = (image) => () => {
+  flushDeferred();
+  let tries = 40;
+  const send = () => {
+    const waiting = window.dispatchEvent(new CustomEvent("zae-open-build", { detail: { image }, cancelable: true }));
+    if (waiting && tries-- > 0) window.setTimeout(send, 100);
+  };
+  send();
+};
+const liveUrl = (name) => TOOLS.find((tool) => tool.name === name)?.href;
+
+const BUILD_FOLDERS = () => [
+  {
+    title: "Arduino & ESP32",
+    items: [
+      { label: "Birthday greeting", src: "/builds/birthday.webp", onSelect: openBuild("/HBD.png") },
+      { label: "Distance sensor", src: "/builds/distance.webp", onSelect: openBuild("/Distance.png") },
+      { label: "Traffic light", src: "/builds/traffic.webp", onSelect: openBuild("/Traffict.png") },
+      { label: "Earthquake alarm", src: "/builds/earthquake.webp", onSelect: openBuild("/Earthquake.png") },
+    ],
+  },
+  {
+    title: "Downloaders",
+    items: [
+      { label: "Instagram", href: liveUrl("Instagram DL"), background: "linear-gradient(45deg,#f9a03f,#e1306c 50%,#7a3bbd)", node: <FaInstagram size={50} /> },
+      { label: "TikTok", href: liveUrl("TikTok DL"), background: "#0b0b0d", node: <FaTiktok size={44} /> },
+      { label: "YouTube", href: liveUrl("YouTube DL"), background: "#e62117", node: <FaYoutube size={52} /> },
+      { label: "Facebook", href: liveUrl("Facebook DL"), background: "#1769e0", node: <FaFacebook size={50} /> },
+      { label: "Twitter", href: liveUrl("Twitter DL"), background: "#1d8fe0", node: <FaTwitter size={48} /> },
+    ],
+  },
+  {
+    title: "AI & study",
+    items: [
+      { label: "Grammar Checker", href: liveUrl("Grammar Checker"), background: "#2f7d4f", node: <span style={{ fontSize:46,fontWeight:600,letterSpacing:"-0.06em",borderBottom:"4px solid rgb(var(--ink-rgb) / 0.83)",lineHeight:1.02 }}>Aa</span> },
+      { label: "Zae AI", href: liveUrl("Zae AI"), background: "#131318", node: <ZaeLogo height={56} ink="#fff" /> },
+      { label: "Journal Search", href: liveUrl("Journal Search"), background: "#c9622a", node: <FaBook size={42} /> },
+    ],
+  },
+];
+
+function BuildsSection() {
+  // Tools that are hidden from TOOLS have no link, so they drop out here too.
+  const [folders] = useState(() => BUILD_FOLDERS().map((folder) => ({ ...folder, items: folder.items.filter((item) => item.href || item.onSelect) })));
+  return (
+    <section id="builds" style={{ position:"relative",color:"var(--ink)",padding:"clamp(56px,8vw,96px) clamp(20px,5vw,56px) clamp(380px,41vw,800px)" }}>
+      <DesertScene name="citadel" focus={0.2} height={907} flyer={{ to:"right",top:"16%" }} />
+      <div style={{ position:"relative",zIndex:1,maxWidth:1152,margin:"0 auto" }}>
+        <div className="builds-head">
+          <h2 style={{ fontSize:"clamp(32px,4.6vw,54px)",fontWeight:500,letterSpacing:"-0.055em",lineHeight:1 }}>Things I've built</h2>
+          <p style={{ fontSize:15,lineHeight:1.6,color:"rgb(var(--ink-rgb) / 0.81)",maxWidth:330 }}>
+            Pick an icon. The tools open live, the circuits open with their wiring and code.
+          </p>
+        </div>
+        <div className="builds-grid">
+          {folders.map((folder) => <IconFolder key={folder.title} title={folder.title} items={folder.items} />)}
+        </div>
+      </div>
+      <style>{`
+        .builds-head { display:flex; justify-content:space-between; align-items:flex-end; gap:16px 40px; flex-wrap:wrap; margin-bottom:44px; }
+        .builds-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:36px 24px; }
+        @media (max-width: 1023px) {
+          .builds-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+          .builds-grid > :first-child { grid-column:1 / -1; }
+        }
+        @media (max-width: 699px) {
+          .builds-head { margin-bottom:28px; }
+          .builds-grid { grid-template-columns:minmax(0,1fr); }
         }
       `}</style>
     </section>
@@ -1216,18 +1091,18 @@ const EXPERIENCE_BOTTOM_JOURNEY = [
 
 function ExperienceSection() {
   return (
-    <Suspense fallback={<div style={{ height: "100vh", display: "grid", placeItems: "center", color: "#666" }}>Loading Storyline…</div>}>
+    <Deferred fallback={<section id="experience" style={{ height: "100vh", display: "grid", placeItems: "center", color: "#666" }}>Loading Storyline…</section>}>
       <Timeline
         title="Growth Storyline"
         periodLabel="2023 — 2026"
-        textColor="#ffffff"
-        mutedTextColor="rgba(255,255,255,0.65)"
-        activeColor="#e8702a"
+        textColor="var(--ink)"
+        mutedTextColor="rgb(var(--ink-rgb) / 0.72)"
+        activeColor="var(--accent)"
         backgroundColor="transparent"
         topItems={EXPERIENCE_TOP_JOURNEY}
         bottomItems={EXPERIENCE_BOTTOM_JOURNEY}
       />
-    </Suspense>
+    </Deferred>
   );
 }
 
@@ -1333,14 +1208,15 @@ function CertificationsSection() {
     <section
       id="certifications"
       className="zae-section-divider"
-      style={{ position:"relative",background:"transparent",color:"#fff",padding:"96px clamp(20px, 5vw, 56px)",overflow:"hidden" }}
+      style={{ position:"relative",background:"transparent",color:"var(--ink)",padding:"96px clamp(20px, 5vw, 56px) clamp(420px, 44vw, 860px)" }}
     >
+      <DesertScene name="lander" focus={0.97} height={974} flyer={{ to:"left",top:"8%" }} />
       <div style={{ position:"absolute",top:"20%",right:"-6%",opacity:0.8,pointerEvents:"none" }}>
         <ScrollSpin size={200} variant="grid" />
       </div>
       <div style={{ maxWidth:1152,margin:"0 auto",position:"relative",zIndex:1 }}>
         <div style={{ marginBottom:44 }}>
-          <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:16 }}>
+          <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"var(--accent)",fontWeight:600,marginBottom:16 }}>
             Certifications
           </p>
           <h2 style={{ fontSize:"clamp(32px,5vw,56px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.95,maxWidth:560 }}>
@@ -1352,10 +1228,10 @@ function CertificationsSection() {
           style={{
             position:"relative",
             borderRadius:28,
-            border:"1px solid rgba(255,255,255,0.11)",
-            background:"rgba(10,10,12,0.58)",
+            border:"1px solid rgb(var(--ink-rgb) / 0.12)",
+            background:"rgb(var(--surface) / 0.5)",
             padding:"96px clamp(16px, 3vw, 36px) 52px",
-            boxShadow:"0 24px 64px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08)",
+            boxShadow:"0 24px 64px rgb(var(--shade) / 0.16), inset 0 1px 0 rgb(255 255 255 / .6)",
           }}
         >
           <div
@@ -1366,16 +1242,16 @@ function CertificationsSection() {
               borderRadius:"inherit",
               pointerEvents:"none",
               opacity:0.18,
-              backgroundImage:"radial-gradient(rgba(255,255,255,0.75) 1.05px, transparent 1.35px)",
+              backgroundImage:"radial-gradient(rgb(var(--ink-rgb) / 0.83) 1.05px, transparent 1.35px)",
               backgroundSize:"22px 22px",
               WebkitMaskImage:"radial-gradient(85% 80% at 50% 45%, #000 40%, transparent 100%)",
               maskImage:"radial-gradient(85% 80% at 50% 45%, #000 40%, transparent 100%)",
             }}
           />
 
-          <Suspense
+          <Deferred
             fallback={
-              <div style={{ minHeight:320,display:"grid",placeItems:"center",color:"rgba(255,255,255,0.5)",fontSize:13 }}>
+              <div style={{ minHeight:320,display:"grid",placeItems:"center",color:"rgb(var(--ink-rgb) / 0.72)",fontSize:13 }}>
                 Loading certification folders…
               </div>
             }
@@ -1386,7 +1262,7 @@ function CertificationsSection() {
                   key={cert.id}
                   label={cert.title}
                   meta={`${cert.links.length} Certificates`}
-                  tone="dark"
+                  tone="light"
                   art={cert.art}
                   seed={cert.seed}
                   files={cert.links}
@@ -1404,7 +1280,7 @@ function CertificationsSection() {
                 />
               ))}
             </div>
-          </Suspense>
+          </Deferred>
         </div>
       </div>
     </section>
@@ -1425,16 +1301,17 @@ const TOOLS = [
   { name:"YouTube DL",     keyword:"youtube yt video audio download zaelabs",    href:"https://youtube-downloader-zaelabs.vercel.app/",   icon:<FaYoutube/> },
   { name:"Facebook DL",    keyword:"facebook fb video reels download zaelabs",   href:"https://facebook-downloader-zaelabs.vercel.app/",  icon:<FaFacebook/> },
   { name:"Twitter DL",     keyword:"twitter x tweet video download zaelabs",     href:"https://twitter-downloader-zaelabs.vercel.app/",   icon:<FaTwitter/> },
-  { name:"Journal Search", keyword:"database sql journal search book",  href:"https://maszae-bit.github.io/Journal/",           icon:<FaBook/> },
+  // Hidden: the page returns 404. Fix the href and uncomment to bring it back here and in the "AI & study" folder.
+  // { name:"Journal Search", keyword:"database sql journal search book",  href:"https://maszae-bit.github.io/Journal/",           icon:<FaBook/> },
 ];
 
 // ─── Gallery Scroll Section (3D tilt scroll animation) ────────────────────────
 const GALLERY_PHOTOS = [
-  "/moment1.jpg",
-  "/moment2.jpg",
-  "/moment3.jpg",
-  "/moment4.jpg",
-  "/moment5.jpg",
+  "/gallery/moment1.webp",
+  "/gallery/moment2.webp",
+  "/gallery/moment3.webp",
+  "/gallery/moment4.webp",
+  "/gallery/moment5.webp",
 ];
 
 // Titik-titik fase dalam progres scroll section ini (0 → 1):
@@ -1578,7 +1455,7 @@ function GalleryScrollSection() {
   };
 
   return (
-    <section id="gallery" className="zae-section-divider" style={{ position: "relative", background: "transparent", color: "#fff" }}>
+    <section id="gallery" className="zae-section-divider" style={{ position: "relative", background: "transparent", color: "var(--ink)" }}>
       {/* Container tinggi = jarak scroll untuk animasi 3D tilt & cycling foto */}
       <div ref={containerRef} style={{ position: "relative", height: isMobile ? "260vh" : "320vh" }}>
         {/* Sticky frame: nempel di viewport selama scroll di container */}
@@ -1599,13 +1476,13 @@ function GalleryScrollSection() {
             {/* Animasi Title naik ke atas saat di-scroll */}
             <motion.div style={{ translateY: translate }}>
               <div style={{ maxWidth: 720, margin: "0 auto", textAlign: "center" }}>
-                <p style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.3em", color: "#e8702a", fontWeight: 600, marginBottom: 16 }}>
+                <p style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.3em", color: "var(--accent)", fontWeight: 600, marginBottom: 16 }}>
                   Gallery
                 </p>
                 <h2 style={{ fontSize: "clamp(30px, 4.5vw, 52px)", fontWeight: 500, letterSpacing: "-0.05em", lineHeight: 1.05 }}>
                   Moments behind <span className="font-playfair" style={{ fontWeight: 400 }}>the build.</span>
                 </h2>
-                <p style={{ color: "rgba(255,255,255,0.55)", fontSize: 15, lineHeight: 1.65, marginTop: 16 }}>
+                <p style={{ color: "rgb(var(--ink-rgb) / 0.75)", fontSize: 15, lineHeight: 1.65, marginTop: 16 }}>
                   A few snapshots from the process — building, learning, and showing up.
                 </p>
               </div>
@@ -1619,15 +1496,15 @@ function GalleryScrollSection() {
                 rotateX: rotate,
                 scale,
                 boxShadow: isMobile
-                  ? "0 14px 32px rgba(0,0,0,0.55)"
-                  : "0 24px 60px rgba(0,0,0,0.65)",
+                  ? "0 14px 32px rgb(var(--shade) / 0.2)"
+                  : "0 24px 60px rgb(var(--shade) / 0.23)",
                 maxWidth: 960,
                 margin: isMobile ? "-24px auto 0" : "-48px auto 0",
                 aspectRatio: "16/9",
                 width: "100%",
-                border: "4px solid rgba(255,255,255,0.14)",
+                border: "4px solid rgb(var(--ink-rgb) / 0.15)",
                 padding: isMobile ? 8 : 20,
-                background: "#161616",
+                background: "linear-gradient(160deg,#fff9ef,#d9bd9f 45%,#f3dfc6)",
                 borderRadius: 30,
                 transformStyle: isMobile ? "flat" : "preserve-3d",
                 willChange: "transform",
@@ -1655,7 +1532,7 @@ function GalleryScrollSection() {
                       key={src}
                       src={src}
                       alt={`Zae Labs moment ${i + 1}`}
-                      loading="eager"
+                      loading="lazy"
                       decoding="async"
                       style={{
                         position: "absolute",
@@ -1705,9 +1582,9 @@ function GalleryScrollSection() {
                         height: 6,
                         borderRadius: 9999,
                         background:
-                          activePhoto === i ? "#e8702a" : "rgba(255,255,255,0.35)",
+                          activePhoto === i ? "var(--accent)" : "rgb(var(--ink-rgb) / 0.39)",
                         boxShadow:
-                          activePhoto === i ? "0 0 8px #e8702a" : "none",
+                          activePhoto === i ? "0 0 8px var(--accent)" : "none",
                         transition: "all 0.35s cubic-bezier(0.16,1,0.3,1)",
                       }}
                     />
@@ -1765,17 +1642,17 @@ function ToolCard({ tool, index, total, progress, config }) {
     >
       <div className="zae-mobile-flat" style={{
         position:"relative", width:"100%", height:"100%", borderRadius:24, overflow:"hidden",
-        border:"1px solid rgba(255,255,255,0.16)", background:"rgba(255,255,255,0.06)",
+        border:"1px solid rgb(var(--ink-rgb) / 0.18)", background:"rgb(var(--surface) / 0.48)",
         backdropFilter:"blur(20px) saturate(180%)", WebkitBackdropFilter:"blur(20px) saturate(180%)",
-        boxShadow:"0 12px 36px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.10)",
+        boxShadow:"0 12px 36px rgb(var(--shade) / 0.16), inset 0 1px 0 rgb(255 255 255 / .6)",
         display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:14, padding:16,
       }}>
-        <motion.div style={{ position:"absolute", inset:0, background:"#000", pointerEvents:"none", opacity: dim }} />
-        <span style={{ fontSize:42, color:"#e8702a", filter:"drop-shadow(0 4px 12px rgba(232,112,42,0.35))" }}>{tool.icon}</span>
-        <span style={{ fontSize:14, fontWeight:600, color:"rgba(255,255,255,0.90)", textAlign:"center" }}>{tool.name}</span>
+        <motion.div style={{ position:"absolute", inset:0, background:"rgb(var(--page))", pointerEvents:"none", opacity: dim }} />
+        <span style={{ fontSize:42, color:"var(--accent)", filter:"drop-shadow(0 4px 12px rgb(var(--accent-rgb) / 0.35))" }}>{tool.icon}</span>
+        <span style={{ fontSize:14, fontWeight:600, color:"rgb(var(--ink-rgb) / 0.96)", textAlign:"center" }}>{tool.name}</span>
         <motion.span style={{
           opacity: contentOpacity, display:"inline-flex", alignItems:"center", gap:6,
-          fontSize:11, color:"#e8702a", fontWeight:500, textTransform:"uppercase", letterSpacing:"0.12em",
+          fontSize:11, color:"var(--accent)", fontWeight:500, textTransform:"uppercase", letterSpacing:"0.12em",
         }}>
           Open <ExternalLink size={11} />
         </motion.span>
@@ -1899,18 +1776,18 @@ function ToolsCarousel({ tools }) {
       {/* Controls */}
       <div style={{ display:"flex", alignItems:"center", gap:20, marginTop:28 }}>
         <button onClick={() => goTo(-1)} aria-label="Previous tool" style={{
-          width:38, height:38, borderRadius:9999, border:"1px solid rgba(255,255,255,0.18)", background:"rgba(255,255,255,0.06)",
-          color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", transition:"all 0.25s",
+          width:38, height:38, borderRadius:9999, border:"1px solid rgb(var(--ink-rgb) / 0.2)", background:"rgb(var(--surface) / 0.48)",
+          color:"var(--ink)", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", transition:"all 0.25s",
         }}>
           <ChevronDown size={16} style={{ transform:"rotate(90deg)" }} />
         </button>
-        <div style={{ fontSize:13, color:"rgba(255,255,255,0.55)", minWidth:120, textAlign:"center" }}>
-          <span style={{ color:"#e8702a", fontWeight:600 }}>{tools[activeIndex]?.name}</span>
+        <div style={{ fontSize:13, color:"rgb(var(--ink-rgb) / 0.75)", minWidth:120, textAlign:"center" }}>
+          <span style={{ color:"var(--accent)", fontWeight:600 }}>{tools[activeIndex]?.name}</span>
           <span style={{ display:"block", fontSize:11, marginTop:2 }}>{activeIndex + 1} / {total}</span>
         </div>
         <button onClick={() => goTo(1)} aria-label="Next tool" style={{
-          width:38, height:38, borderRadius:9999, border:"1px solid rgba(255,255,255,0.18)", background:"rgba(255,255,255,0.06)",
-          color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", transition:"all 0.25s",
+          width:38, height:38, borderRadius:9999, border:"1px solid rgb(var(--ink-rgb) / 0.2)", background:"rgb(var(--surface) / 0.48)",
+          color:"var(--ink)", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", transition:"all 0.25s",
         }}>
           <ChevronDown size={16} style={{ transform:"rotate(-90deg)" }} />
         </button>
@@ -1934,20 +1811,21 @@ function ToolsSection() {
   }));
 
   return (
-    <section id="tools" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"clamp(64px, 8vw, 96px) clamp(16px, 5vw, 56px)",overflow:"hidden" }}>
+    <section id="tools" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"var(--ink)",padding:"clamp(64px, 8vw, 96px) clamp(16px, 5vw, 56px) clamp(420px, 44vw, 860px)" }}>
+      <DesertScene name="harvester" focus={0.8} height={1000} flyer={{ to:"right",top:"33%" }} />
       <div style={{ position:"absolute",top:"4%",left:"-4%",opacity:0.6,pointerEvents:"none" }}>
-        <ScrollSpin size={200} accent="#ffffff" dim={0.7} reverse variant="triangle" />
+        <ScrollSpin size={200} accent="var(--ink)" dim={0.7} reverse variant="triangle" />
       </div>
       <div style={{ maxWidth:1152,margin:"0 auto",position:"relative",zIndex:1 }}>
         <div className="tools-bento-layout">
           {/* Left Control Panel */}
           <div className="tools-control-card glass-panel">
             <div className="tools-header-block">
-              <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:14 }}>Tools Collection</p>
+              <p style={{ fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"var(--accent)",fontWeight:600,marginBottom:14 }}>Tools Collection</p>
               <h2 style={{ fontSize:"clamp(30px,4.2vw,48px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.96,marginBottom:14 }}>
                 Quick access to <span className="font-playfair">all</span> tools.
               </h2>
-              <p style={{ color:"rgba(255,255,255,0.58)",fontSize:14.5,lineHeight:1.65,maxWidth:360 }}>
+              <p style={{ color:"rgb(var(--ink-rgb) / 0.77)",fontSize:14.5,lineHeight:1.65,maxWidth:360 }}>
                 Every productivity tool in one searchable place. Turn the 3D wheel or browse the arc carousel.
               </p>
             </div>
@@ -1955,12 +1833,12 @@ function ToolsSection() {
             <div style={{ display:"flex",flexDirection:"column",gap:14 }}>
               {/* Search */}
               <div style={{ position:"relative",width:"100%" }}>
-                <Search size={16} style={{ position:"absolute",left:18,top:"50%",transform:"translateY(-50%)",color:"rgba(255,255,255,0.35)",pointerEvents:"none" }} />
+                <Search size={16} style={{ position:"absolute",left:18,top:"50%",transform:"translateY(-50%)",color:"rgb(var(--ink-rgb) / 0.63)",pointerEvents:"none" }} />
                 <input className="search-input-styled" placeholder="Search tools (Github, Zae AI, etc)..." value={query} onChange={e => setQuery(e.target.value)} />
               </div>
 
               {/* View Toggle */}
-              <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,padding:4,borderRadius:9999,background:"rgba(255,255,255,0.03)",border:"1px solid rgba(255,255,255,0.09)" }}>
+              <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,padding:4,borderRadius:9999,background:"rgb(var(--surface) / 0.41)",border:"1px solid rgb(var(--ink-rgb) / 0.1)" }}>
                 <button
                   type="button"
                   onClick={() => setViewMode("wheel")}
@@ -1972,10 +1850,10 @@ function ToolsSection() {
                     letterSpacing: "0.02em",
                     cursor: "pointer",
                     transition: "all 0.25s ease",
-                    border: viewMode === "wheel" ? "1px solid #e8702a" : "1px solid transparent",
-                    background: viewMode === "wheel" ? "linear-gradient(135deg, #e8702a 0%, #b44f12 100%)" : "transparent",
-                    color: viewMode === "wheel" ? "#ffffff" : "rgba(255,255,255,0.65)",
-                    boxShadow: viewMode === "wheel" ? "0 4px 18px rgba(232,112,42,0.35)" : "none",
+                    border: viewMode === "wheel" ? "1px solid var(--accent)" : "1px solid transparent",
+                    background: viewMode === "wheel" ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-deep) 100%)" : "transparent",
+                    color: viewMode === "wheel" ? "#fff" : "rgb(var(--ink-rgb) / 0.81)",
+                    boxShadow: viewMode === "wheel" ? "0 4px 18px rgb(var(--accent-rgb) / 0.35)" : "none",
                   }}
                 >
                   3D Wheel Drum
@@ -1991,10 +1869,10 @@ function ToolsSection() {
                     letterSpacing: "0.02em",
                     cursor: "pointer",
                     transition: "all 0.25s ease",
-                    border: viewMode === "arc" ? "1px solid #e8702a" : "1px solid transparent",
-                    background: viewMode === "arc" ? "linear-gradient(135deg, #e8702a 0%, #b44f12 100%)" : "transparent",
-                    color: viewMode === "arc" ? "#ffffff" : "rgba(255,255,255,0.65)",
-                    boxShadow: viewMode === "arc" ? "0 4px 18px rgba(232,112,42,0.35)" : "none",
+                    border: viewMode === "arc" ? "1px solid var(--accent)" : "1px solid transparent",
+                    background: viewMode === "arc" ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-deep) 100%)" : "transparent",
+                    color: viewMode === "arc" ? "#fff" : "rgb(var(--ink-rgb) / 0.81)",
+                    boxShadow: viewMode === "arc" ? "0 4px 18px rgb(var(--accent-rgb) / 0.35)" : "none",
                   }}
                 >
                   Arc Carousel
@@ -2002,7 +1880,7 @@ function ToolsSection() {
               </div>
 
               {viewMode === "wheel" && filtered.length > 0 && (
-                <div style={{ paddingTop:10,borderTop:"1px solid rgba(255,255,255,0.08)",fontSize:11,color:"rgba(255,255,255,0.42)",letterSpacing:"0.08em",textTransform:"uppercase",fontFamily:"ui-monospace, SFMono-Regular, Menlo, monospace",textAlign:"center" }}>
+                <div style={{ paddingTop:10,borderTop:"1px solid rgb(var(--ink-rgb) / 0.09)",fontSize:11,color:"rgb(var(--ink-rgb) / 0.67)",letterSpacing:"0.08em",textTransform:"uppercase",fontFamily:"ui-monospace, SFMono-Regular, Menlo, monospace",textAlign:"center" }}>
                   Scroll or drag up/down to rotate • Click card to open
                 </div>
               )}
@@ -2014,8 +1892,8 @@ function ToolsSection() {
             {filtered.length > 0 ? (
               viewMode === "wheel" ? (
                 <div key={`${query}-${filtered.length}`} className="relative w-full h-[480px] sm:h-[560px]">
-                  <Suspense fallback={
-                    <div className="w-full h-full flex items-center justify-center text-white/40 text-xs font-mono">
+                  <Deferred fallback={
+                    <div className="w-full h-full flex items-center justify-center text-ink/65 text-xs font-mono">
                       Loading 3D Wheel Drum...
                     </div>
                   }>
@@ -2023,9 +1901,9 @@ function ToolsSection() {
                       items={wheelItems}
                       label="Tools '26"
                       action="Open"
-                      className="w-full h-full bg-transparent text-white"
+                      className="w-full h-full bg-transparent text-ink"
                     />
-                  </Suspense>
+                  </Deferred>
                 </div>
               ) : (
                 <div className="w-full py-10 px-4">
@@ -2033,7 +1911,7 @@ function ToolsSection() {
                 </div>
               )
             ) : (
-              <div style={{ textAlign:"center",color:"rgba(255,255,255,0.40)",fontStyle:"italic",padding:40 }}>No tools found.</div>
+              <div style={{ textAlign:"center",color:"rgb(var(--ink-rgb) / 0.66)",fontStyle:"italic",padding:40 }}>No tools found.</div>
             )}
           </div>
         </div>
@@ -2563,15 +2441,15 @@ void beeb(){
 
 function PromptsSection() {
   return (
-    <Suspense
+    <Deferred
       fallback={
-        <div style={{ height: "100svh", display: "grid", placeItems: "center", color: "#666" }}>
+        <section id="prompts" style={{ height: "100svh", display: "grid", placeItems: "center", color: "#666" }}>
           Loading Showcase…
-        </div>
+        </section>
       }
     >
       <BuildsPromptsShowcase wokwiProjects={WOKWI_PROJECTS} promptItems={CHATGPT_PROMPTS} />
-    </Suspense>
+    </Deferred>
   );
 }
 
@@ -3095,45 +2973,46 @@ async function getZaeAIReply(message, history = []) {
 // ─── Final CTA ────────────────────────────────────────────────────────────────
 function CTASection() {
   return (
-    <section id="contact" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"#fff",padding:"80px clamp(16px,5vw,56px)",boxSizing:"border-box" }}>
-      <div style={{ maxWidth:1152,margin:"0 auto" }}>
-        <div className="zae-mobile-flat" style={{ position:"relative",overflow:"hidden",borderRadius:36,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(255,255,255,0.04)",padding:"clamp(24px,5vw,52px) clamp(10px,3.5vw,44px)",boxSizing:"border-box",textAlign:"center",backdropFilter:"blur(12px)" }}>
-          <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:600,height:300,background:"radial-gradient(ellipse,rgba(232,112,42,0.16) 0%,transparent 70%)",pointerEvents:"none" }} />
+    <section id="contact" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"var(--ink)",padding:"80px clamp(16px,5vw,56px) clamp(300px,37vw,720px)",boxSizing:"border-box" }}>
+      <DesertScene name="fallen" focus={0.96} height={858} hold="clamp(130px, 11vw, 210px)" last />
+      <div style={{ position:"relative",zIndex:1,maxWidth:1152,margin:"0 auto" }}>
+        <div className="zae-mobile-flat" style={{ position:"relative",overflow:"hidden",borderRadius:36,border:"1px solid rgb(var(--ink-rgb) / 0.11)",background:"rgb(var(--surface) / 0.44)",padding:"clamp(24px,5vw,52px) clamp(10px,3.5vw,44px)",boxSizing:"border-box",textAlign:"center",backdropFilter:"blur(12px)" }}>
+          <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:600,height:300,background:"radial-gradient(ellipse,rgb(var(--accent-rgb) / 0.16) 0%,transparent 70%)",pointerEvents:"none" }} />
           <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",opacity:0.28,pointerEvents:"none" }}>
-            <ScrollSpin size={320} accent="#ffffff" dim={0.5} variant="arc" />
+            <ScrollSpin size={320} accent="var(--ink)" dim={0.5} variant="arc" />
           </div>
-          <p style={{ position:"relative",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"#e8702a",fontWeight:600,marginBottom:16 }}>
+          <p style={{ position:"relative",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"var(--accent)",fontWeight:600,marginBottom:16 }}>
             <Sparkles size={13}/> Meet Zae AI
           </p>
           <h2 style={{ position:"relative",fontSize:"clamp(28px,4.4vw,48px)",fontWeight:500,letterSpacing:"-0.06em",lineHeight:0.98,marginBottom:14 }}>
             Ngobrol, bukan sekadar <span className="font-playfair">chat.</span>
           </h2>
-          <p style={{ position:"relative",color:"rgba(255,255,255,0.65)",fontSize:15.5,lineHeight:1.65,maxWidth:540,margin:"0 auto 28px" }}>
+          <p style={{ position:"relative",color:"rgb(var(--ink-rgb) / 0.81)",fontSize:15.5,lineHeight:1.65,maxWidth:540,margin:"0 auto 28px" }}>
             Asisten AI dari Zae Labs dalam satu ruang obrolan lengkap. Tanyakan sesuatu, tulis kode, atau visualisasikan data dengan model AI pilihanmu.
           </p>
 
           <div style={{ position:"relative",marginBottom:32 }}>
-            <Suspense
+            <Deferred nearOnly
               fallback={
-                <div style={{ height:220,display:"grid",placeItems:"center",borderRadius:24,border:"1px solid rgba(255,255,255,0.10)",background:"rgba(13,14,17,0.45)",color:"rgba(255,255,255,0.5)",fontSize:13 }}>
+                <div style={{ height:220,display:"grid",placeItems:"center",borderRadius:24,border:"1px solid rgb(var(--ink-rgb) / 0.11)",background:"rgb(var(--surface) / 0.6)",color:"rgb(var(--ink-rgb) / 0.72)",fontSize:13 }}>
                   Loading Zae AI…
                 </div>
               }
             >
               <ChatView embedded={true} minimal={true} onFallbackReply={getZaeAIReply} />
-            </Suspense>
+            </Deferred>
           </div>
 
           <div style={{ position:"relative",display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"center",gap:12 }}>
-            <a href="#prompts" style={{ display:"inline-block",background:"#e8702a",color:"#fff",fontSize:14,fontWeight:500,padding:"12px 28px",borderRadius:9999,transition:"all 0.2s" }}
-              onMouseEnter={e => { e.currentTarget.style.background="#d2611f"; e.currentTarget.style.transform="scale(1.03)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background="#e8702a"; e.currentTarget.style.transform="scale(1)"; }}>
+            <a href="#prompts" style={{ display:"inline-block",background:"var(--accent)",color:"#fff",fontSize:14,fontWeight:500,padding:"12px 28px",borderRadius:9999,transition:"all 0.2s" }}
+              onMouseEnter={e => { e.currentTarget.style.background="var(--accent-deep)"; e.currentTarget.style.transform="scale(1.03)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background="var(--accent)"; e.currentTarget.style.transform="scale(1)"; }}>
               Get Prompts
             </a>
             <a href="https://www.instagram.com/irsyazaelani/" target="_blank" rel="noopener noreferrer"
-              style={{ display:"inline-block",background:"#fff",color:"#111",fontSize:14,fontWeight:600,padding:"12px 28px",borderRadius:9999,transition:"all 0.2s" }}
-              onMouseEnter={e => { e.currentTarget.style.background="#f0f0f0"; e.currentTarget.style.transform="scale(1.03)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background="#fff"; e.currentTarget.style.transform="scale(1)"; }}>
+              style={{ display:"inline-block",background:"var(--ink)",color:"rgb(var(--surface))",fontSize:14,fontWeight:600,padding:"12px 28px",borderRadius:9999,transition:"all 0.2s" }}
+              onMouseEnter={e => { e.currentTarget.style.background="var(--accent)"; e.currentTarget.style.transform="scale(1.03)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background="var(--ink)"; e.currentTarget.style.transform="scale(1)"; }}>
               Follow @irsyazaelani
             </a>
           </div>
@@ -3155,35 +3034,21 @@ function Footer() {
         { label:"Community", href:"https://portofolio-iota-one-64.vercel.app/" },
       ],
     },
-    {
-      heading:"OTHER PRODUCTS",
-      links:[
-        { label:"Zae AI", href:"https://zae-ai.vercel.app/" },
-        { label:"Zae Cloud", href:"https://portofolio-iota-one-64.vercel.app/" },
-        { label:"Zae Research", href:"https://portofolio-iota-one-64.vercel.app/" },
-        { label:"Zae DeepMind", href:"https://portofolio-iota-one-64.vercel.app/" },
-        { label:"Search Labs", href:"https://portofolio-iota-one-64.vercel.app/" },
-      ],
-    },
   ];
 
   const socials = SOCIAL_LINKS;
 
   return (
-    <footer className="zae-footer" style={{ position:"relative",background:"transparent",color:"#fff",padding:"56px clamp(20px, 5vw, 56px) 48px",borderTop:"1px solid rgba(255,255,255,0.08)" }}>
-      <style>{`@media(max-width:959px){ .zae-footer{ padding-bottom: 108px !important; } }`}</style>
+    <footer className="zae-footer" style={{ position:"relative",background:"transparent",color:"var(--ink)",padding:"56px clamp(20px, 5vw, 56px) 48px",borderTop:"1px solid rgb(var(--ink-rgb) / 0.09)" }}>
+      <style>{`@media(max-width:959px){ .zae-footer{ padding-bottom: 120px !important; } }`}</style>
       <div style={{ maxWidth:1152,margin:"0 auto" }}>
         <div style={{ display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:40,marginBottom:40 }}>
           {/* Left brand */}
           <div style={{ maxWidth:340 }}>
             <a href="#hero" style={{ display:"flex",alignItems:"center",gap:10,marginBottom:16 }}>
-              <LogoIcon size={24}/>
-              <span style={{ color:"#fff",fontSize:19,lineHeight:1,letterSpacing:"-0.02em",display:"flex",alignItems:"baseline",gap:4 }}>
-                <span style={{ fontWeight:700,fontFamily:"'Inter',sans-serif" }}>Zae</span>
-                <span className="font-playfair" style={{ fontSize:18,opacity:0.85 }}>Labs</span>
-              </span>
+              <ZaeLogo height={72} />
             </a>
-            <p style={{ fontSize:13,color:"rgba(255,255,255,0.45)",lineHeight:1.65,marginBottom:24 }}>
+            <p style={{ fontSize:13,color:"rgb(var(--ink-rgb) / 0.69)",lineHeight:1.65,marginBottom:24 }}>
               Stay connected for early access to our newest tools and local events. AI workflows, prompt systems, and web development experiments for modern builders.
             </p>
             {/* Newsletter signup pill */}
@@ -3191,33 +3056,35 @@ function Footer() {
               {socials.map(({ icon, href, label }) => (
                 <a key={label} href={href} target="_blank" rel="noopener noreferrer"
                   title={label}
-                  style={{ width:40,height:40,borderRadius:"50%",border:"1px solid rgba(255,255,255,0.18)",background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",fontSize:17,transition:"all 0.3s" }}
-                  onMouseEnter={e => { e.currentTarget.style.background="rgba(255,255,255,0.10)"; e.currentTarget.style.borderColor="rgba(255,255,255,0.50)"; }}
-                  onMouseLeave={e => { e.currentTarget.style.background="transparent"; e.currentTarget.style.borderColor="rgba(255,255,255,0.18)"; }}>
+                  style={{ width:40,height:40,borderRadius:"50%",border:"1px solid rgb(var(--ink-rgb) / 0.2)",background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",fontSize:17,transition:"all 0.3s" }}
+                  onMouseEnter={e => { e.currentTarget.style.background="rgb(var(--surface) / 0.58)"; e.currentTarget.style.borderColor="rgb(var(--ink-rgb) / 0.55)"; }}
+                  onMouseLeave={e => { e.currentTarget.style.background="transparent"; e.currentTarget.style.borderColor="rgb(var(--ink-rgb) / 0.2)"; }}>
                   {icon}
                 </a>
               ))}
               <a href="https://maszae-bit.github.io/Login-Zae-Group/" target="_blank" rel="noopener noreferrer"
-                style={{ height:40,padding:"0 20px",borderRadius:9999,background:"#fff",color:"#000",fontSize:13,fontWeight:600,display:"inline-flex",alignItems:"center",transition:"background 0.3s" }}
-                onMouseEnter={e => e.currentTarget.style.background="#e0e0e0"}
-                onMouseLeave={e => e.currentTarget.style.background="#fff"}>
+                style={{ height:40,padding:"0 20px",borderRadius:9999,background:"var(--ink)",color:"rgb(var(--surface))",fontSize:13,fontWeight:600,display:"inline-flex",alignItems:"center",transition:"background 0.3s" }}
+                onMouseEnter={e => e.currentTarget.style.background="var(--accent)"}
+                onMouseLeave={e => e.currentTarget.style.background="var(--ink)"}>
                 Sign up for newsletter
               </a>
             </div>
           </div>
 
+          <DotOrnithopter style={{ flex:"1 1 280px",maxWidth:440,minWidth:0,alignSelf:"center" }} />
+
           {/* Right columns */}
           <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:32 }}>
             {navCols.map(({ heading, links }) => (
               <div key={heading}>
-                <h4 style={{ fontSize:10,letterSpacing:"1.5px",color:"rgba(255,255,255,0.35)",marginBottom:18,fontWeight:600,textTransform:"uppercase" }}>{heading}</h4>
+                <h4 style={{ fontSize:10,letterSpacing:"1.5px",color:"rgb(var(--ink-rgb) / 0.63)",marginBottom:18,fontWeight:600,textTransform:"uppercase" }}>{heading}</h4>
                 <ul style={{ listStyle:"none",display:"flex",flexDirection:"column",gap:13 }}>
                   {links.map(({ label, href }) => (
                     <li key={label}>
                       <a href={href} target="_blank" rel="noopener noreferrer"
-                        style={{ fontSize:13,color:"rgba(255,255,255,0.60)",transition:"color 0.3s" }}
-                        onMouseEnter={e => e.currentTarget.style.color="#fff"}
-                        onMouseLeave={e => e.currentTarget.style.color="rgba(255,255,255,0.60)"}>
+                        style={{ fontSize:13,color:"rgb(var(--ink-rgb) / 0.78)",transition:"color 0.3s" }}
+                        onMouseEnter={e => e.currentTarget.style.color="var(--ink)"}
+                        onMouseLeave={e => e.currentTarget.style.color="rgb(var(--ink-rgb) / 0.78)"}>
                         {label}
                       </a>
                     </li>
@@ -3228,8 +3095,8 @@ function Footer() {
           </div>
         </div>
 
-        <div style={{ borderTop:"1px solid rgba(255,255,255,0.07)",paddingTop:24 }}>
-          <p style={{ fontSize:12,color:"rgba(255,255,255,0.30)" }}>© 2026 Zae Labs · Irsya Zaelani. Built for creators, students, and builders.</p>
+        <div style={{ borderTop:"1px solid rgb(var(--ink-rgb) / 0.08)",paddingTop:24 }}>
+          <p style={{ fontSize:12,color:"rgb(var(--ink-rgb) / 0.6)" }}>© 2026 Zae Labs · Irsya Zaelani. Built for creators, students, and builders.</p>
         </div>
       </div>
     </footer>
@@ -3237,65 +3104,43 @@ function Footer() {
 }
 
 // ─── Intro Loader ─────────────────────────────────────────────────────────────
-const ZAE_PRELOADER_PALETTE = {
-  background: "#06060a",
-  blue: "#b3261e",
-  violet: "#ff6a1a",
-  magenta: "#ffb02e",
-  cyan: "#fff1c2",
-  gold: "#ffd36b",
-};
-
 function IntroLoader({ onDone }) {
-  const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
-
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+  // <html> is the scroll container here (it sets overflow-x), so lock it, not <body>.
+  useLayoutEffect(() => {
+    const html = document.documentElement;
+    html.style.overflow = "hidden";
+    html.classList.add("zae-intro", "zae-landing"); // hold the hero entrance until the reveal, the person in the scene until the letters land
     return () => {
-      document.body.style.overflow = previousOverflow;
+      html.style.overflow = "";
+      html.classList.remove("zae-intro", "zae-landing");
     };
   }, []);
 
-  const handleComplete = () => {
-    document.body.style.overflow = "";
-    onDoneRef.current?.();
+  const revealPage = () => {
+    document.documentElement.style.overflow = "";
+    document.documentElement.classList.remove("zae-intro");
   };
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 9999, pointerEvents: "none" }}>
-      <PrismCometPreloader
-        overlay
-        word=""
-        caption=""
-        showHint={false}
-        hud
-        grid={false}
-        className="zae-transition"
-        palette={ZAE_PRELOADER_PALETTE}
-        speed={1.4}
-        durationMs={3400}
-        igniteMs={1750}
-        holdMs={0}
-        liftMs={700}
-        fontFamily="'Inter', sans-serif"
-        onComplete={handleComplete}
-      />
+      <ZaeLogoIntro onCovered={revealPage} onComplete={onDone} />
     </div>
   );
 }
 
 // ─── App Root ─────────────────────────────────────────────────────────────────
 export default function App() {
-  const [unlocked, setUnlocked] = useState(true);
+  const [unlocked] = useState(true);
   const [introDone, setIntroDone] = useState(false);
+  useSmoothScroll(introDone);
+  useSkipOffscreen(["portfolio", "builds", "certifications", "tools"]);
   const pageRef = useRef(null);
   const navStateRef = useRef({ raf: 0, timer: 0, token: 0, cancelListeners: null });
 
   useEffect(() => {
     if (introDone) {
       requestAnimationFrame(() => ScrollTrigger.refresh());
+      startDeferred();
     }
   }, [introDone]);
 
@@ -3358,6 +3203,7 @@ export default function App() {
     };
 
     const navigateTo = (id) => {
+      flushDeferred();
       const targetTop = getTargetTop(id);
       if (targetTop === null) return;
 
@@ -3473,14 +3319,16 @@ export default function App() {
 
   return (
     <>
+      <style>{SONG_CSS}</style>
       <style>{GLOBAL_CSS}</style>
       {!introDone && <IntroLoader onDone={() => setIntroDone(true)} />}
       <AmbientBackdrop />
       <GalaxyBackdrop />
       <Nav unlocked={unlocked} />
       <div ref={pageRef} style={{ position:"relative",zIndex:1,minHeight:"100vh",background:"transparent",letterSpacing:"-0.02em",fontFamily:"'Inter',sans-serif" }}>
-        <HeroSection unlocked={unlocked} setUnlocked={setUnlocked} />
+        <HeroSection />
         <PortfolioHero />
+        <BuildsSection />
         <ExperienceSection />
         <CertificationsSection />
         <GalleryScrollSection />
