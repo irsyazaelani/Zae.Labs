@@ -1,8 +1,7 @@
 import * as React from "react"
 import { useSong } from "@/components/ui/song-themes"
 
-// A sheet of 12 wing positions. Its brightness is the size of the dot in that place.
-const SHEET = "/dune/ornithopter.png"
+// Every song has a sheet of 12 positions. Its brightness is the size of the dot in that place.
 const FRAMES = 12
 const COLS = 100
 const ROWS = 74
@@ -10,11 +9,13 @@ const BEATS = 1.15 // wing beats per second
 const REACH = 9 // how far the pointer pushes the dots away, in cells
 const FRAME_MS = 1000 / 31
 
-let sheet: Promise<Float32Array[]> | null = null
-function loadSheet() {
-  sheet ??= (async () => {
+const sheets = new Map<string, Promise<Float32Array[]>>()
+function loadSheet(src: string) {
+  const known = sheets.get(src)
+  if (known) return known
+  const sheet = (async () => {
     const img = new Image()
-    img.src = SHEET
+    img.src = src
     await img.decode()
     const canvas = document.createElement("canvas")
     canvas.width = COLS * FRAMES
@@ -27,13 +28,14 @@ function loadSheet() {
       return Float32Array.from({ length: COLS * ROWS }, (_, i) => Math.sqrt(data[i * 4] / 255) * 0.56)
     })
   })().catch(() => {
-    sheet = null
+    sheets.delete(src)
     return []
   })
+  sheets.set(src, sheet)
   return sheet
 }
 
-/** A dragonfly craft made of dots that beats its wings and scatters around the pointer. */
+/** The craft of the song made of dots: it beats its wings or turns its blades and scatters around the pointer. */
 export function DotOrnithopter({ className, style }: { className?: string; style?: React.CSSProperties }) {
   const ref = React.useRef<HTMLCanvasElement>(null)
   const song = useSong()
@@ -103,7 +105,7 @@ export function DotOrnithopter({ className, style }: { className?: string; style
       if (!visible || frames.length) return sync()
       canvas.width = Math.round(canvas.clientWidth * Math.min(2, window.devicePixelRatio || 1))
       canvas.height = Math.round((canvas.width * ROWS) / COLS)
-      void loadSheet().then((loaded) => {
+      void loadSheet(song.dots).then((loaded) => {
         frames = loaded
         sync()
       })

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { ChatProject, ChatThread, ChatMessage } from "@/types/chat";
 import { ChatSidebar } from "./chat-sidebar";
 import { ChatMessageItem } from "./chat-message-item";
@@ -9,12 +10,14 @@ import AIComposer, {
 } from "@/components/ui/ai-prompt-composer-with-model-selector";
 import { AttachedFile } from "@/components/ui/ai-mascot-input";
 import {
-  KENARI_UPDATED_EVENT,
-  getCachedKenariModels,
-  hasKenariApiKey,
-  streamKenariChat,
-} from "@/lib/kenari-api";
-import { KenariApiModal } from "./kenari-api-modal";
+  ModelUnavailable,
+  ServerNotConnected,
+  ZAE_MODELS,
+  findZaeModel,
+  streamServerChat,
+} from "@/lib/zae-server";
+import { streamZaeReply, type PortfolioSection } from "@/lib/zae-agent";
+import { ModelProviderIcon } from "./model-provider-icon";
 import {
   Menu,
   PanelLeft,
@@ -24,7 +27,6 @@ import {
   Plus,
   Sun,
   Moon,
-  KeyRound,
 } from "lucide-react";
 
 const THREADS_STORAGE_KEY = "zaeai_threads_v1";
@@ -93,13 +95,11 @@ function mapAttachedFiles(submitData: AIComposerSubmission): AttachedFile[] {
 export interface ChatViewProps {
   embedded?: boolean;
   minimal?: boolean;
-  onFallbackReply?: (
-    message: string,
-    history: Array<{ role: "user" | "assistant"; text: string }>
-  ) => Promise<string>;
+  /** What the assistant can look up. With it, chats still get an answer while Zae Server has no key. */
+  portfolio?: PortfolioSection[];
 }
 
-export function ChatView({ embedded = false, minimal = false, onFallbackReply }: ChatViewProps = {}) {
+export function ChatView({ embedded = false, minimal = false, portfolio }: ChatViewProps = {}) {
   const [threads, setThreads] = useState<ChatThread[]>(() =>
     minimal
       ? [
@@ -140,14 +140,10 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [thoughtCount, setThoughtCount] = useState(0);
-  const [isKenariModalOpen, setIsKenariModalOpen] = useState(false);
-  const [isKenariActive, setIsKenariActive] = useState(() => hasKenariApiKey());
-  const [loadedModelCount, setLoadedModelCount] = useState(() => getCachedKenariModels().length);
 
   // Persistent composer selections across welcome/active/thread transitions
   const [composerMode, setComposerMode] = useState<ComposerMode>("Build");
-  const [composerModelId, setComposerModelId] = useState<string>("qwen3.8-max");
-  const [composerAutoMode, setComposerAutoMode] = useState<boolean>(false);
+  const [composerModelId, setComposerModelId] = useState<string>(ZAE_MODELS[0].id);
   const [composerEfforts, setComposerEfforts] = useState<Record<string, EffortLevel>>({});
 
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -164,6 +160,8 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const headerMenuRef = useRef<HTMLDivElement>(null);
+  // Attached files per message, so a retry or a follow-up question still has them
+  const sentFilesRef = useRef(new Map<string, File[]>());
 
   // Sync theme to document element when standalone; scope to .zae-chat-root when embedded
   useEffect(() => {
@@ -231,15 +229,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
   const resolvedThreadId = activeThread?.id || "thread-default";
   const messages = activeThread ? activeThread.messages : [];
   const lastMessageContent = messages[messages.length - 1]?.content || "";
-
-  useEffect(() => {
-    const syncKenari = () => {
-      setIsKenariActive(hasKenariApiKey());
-      setLoadedModelCount(getCachedKenariModels().length);
-    };
-    window.addEventListener(KENARI_UPDATED_EVENT, syncKenari);
-    return () => window.removeEventListener(KENARI_UPDATED_EVENT, syncKenari);
-  }, []);
+  const lastMessageTrace = messages[messages.length - 1]?.trace;
 
   // Auto-scroll inside the chat feed container without scrolling the outer page
   useEffect(() => {
@@ -248,7 +238,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
     if (el) {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
-  }, [resolvedThreadId, messages.length, lastMessageContent, isGenerating]);
+  }, [resolvedThreadId, messages.length, lastMessageContent, lastMessageTrace, isGenerating]);
 
   const abortActiveGeneration = useCallback(() => {
     if (abortControllerRef.current) {
@@ -444,14 +434,14 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
     setThoughtCount((prev) => prev + 1);
     setIsGenerating(true);
 
-    const setAssistantContent = (contentText: string) => {
+    const patchAssistant = (patch: Partial<ChatMessage>) => {
       setThreads((prev) =>
         prev.map((t) =>
           t.id === targetThreadId
             ? {
                 ...t,
                 messages: t.messages.map((m) =>
-                  m.id === assistantMessageId ? { ...m, content: contentText } : m
+                  m.id === assistantMessageId ? { ...m, ...patch } : m
                 ),
               }
             : t
@@ -459,51 +449,74 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
       );
     };
 
-    try {
-      if (!hasKenariApiKey()) {
-        if (onFallbackReply) {
-          const mappedHistory = historySnapshot
-            .filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim())
-            .map((m) => ({
-              role: m.role as "user" | "assistant",
-              text: m.content,
-            }));
-          const reply = await onFallbackReply(submitData.prompt, mappedHistory);
-          if (!controller.signal.aborted) {
-            setAssistantContent(reply);
-          }
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 420));
-        if (!controller.signal.aborted) {
-          setAssistantContent(
-            "**Kenari AI API Key belum dipasang.**\n\nSilakan pasang API Key Kenari Anda terlebih dahulu melalui tombol **Kenari API** di kanan atas (atau klik **Atur Kenari API Key** di bawah) agar daftar model `kenari.id` dimuat dan obrolan berjalan dengan Kenari AI."
-          );
-        }
-        return;
+    // Pieces can arrive many times per frame; the chat redraws once per frame at most
+    let waiting: Partial<ChatMessage> = {};
+    let frame = 0;
+    const queuePatch = (patch: Partial<ChatMessage>) => {
+      waiting = { ...waiting, ...patch };
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          patchAssistant(waiting);
+          waiting = {};
+        });
       }
+    };
+    const setAssistantContent = (content: string) => queuePatch({ content });
+    const setAssistantTrace = (trace: ChatMessage["trace"]) => queuePatch({ trace });
 
-      if (!submitData.autoMode && !submitData.modelId) {
-        await new Promise((r) => setTimeout(r, 320));
-        if (!controller.signal.aborted) {
-          setAssistantContent(
-            "**Model Kenari AI belum tersedia.**\n\nKlik pemilih model lalu tekan tombol **Muat Model / Refresh** untuk mengambil daftar model live dari `kenari.id`, atau periksa pengaturan API Key Anda."
-          );
-        }
-        return;
-      }
-
-      await streamKenariChat({
-        submitData,
+    const askServer = (modelId: string, note = "") =>
+      streamServerChat({
+        submitData: { ...submitData, modelId },
         historyMessages: historySnapshot,
-        onChunk: setAssistantContent,
+        filesOf: (messageId) => sentFilesRef.current.get(messageId) ?? [],
+        onText: (text) => setAssistantContent(note + text),
+        onTrace: setAssistantTrace,
+        portfolio,
         signal: controller.signal,
       });
+
+    try {
+      try {
+        const model = findZaeModel(submitData.modelId);
+        const [mainModel] = ZAE_MODELS;
+        try {
+          await askServer(model.id);
+        } catch (err) {
+          if (!(err instanceof ModelUnavailable) || model.id === mainModel.id) throw err;
+          // The other model is out: the main one answers, and says so
+          patchAssistant({
+            modelId: mainModel.id,
+            modelName: mainModel.name,
+            modelProvider: mainModel.provider,
+          });
+          await askServer(
+            mainModel.id,
+            `*${model.name} lagi tidak tersedia, jadi ini dijawab ${mainModel.name}.*\n\n`
+          );
+        }
+      } catch (err) {
+        if (!(err instanceof ServerNotConnected) || !portfolio) throw err;
+        // Zae Server has no key yet: the built-in Zae AI answers, under its own name
+        patchAssistant({ modelId: "zae-ai", modelName: "Zae AI", modelProvider: "zae" });
+        await streamZaeReply({
+          message: submitData.prompt,
+          history: historySnapshot
+            .filter((m) => m.content.trim())
+            .map((m) => ({ role: m.role, text: m.content })),
+          effort: submitData.effort,
+          portfolio,
+          onText: setAssistantContent,
+          onTrace: setAssistantTrace,
+          signal: controller.signal,
+        });
+      }
     } catch (err: unknown) {
       if (!controller.signal.aborted) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
         setAssistantContent(
-          `**Kenari AI Error**: ${errorMsg}\n\n*Periksa kembali API Key Anda melalui tombol **Kenari API** di pojok kanan atas.*`
+          err instanceof Error && !(err instanceof TypeError)
+            ? err.message
+            : "Zae Server tidak bisa dihubungi. Cek koneksimu, lalu tekan Ulangi."
         );
       }
     } finally {
@@ -512,18 +525,8 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
         // Only the latest request may clear the flag; an aborted one can settle later
         setIsGenerating(false);
       }
-      setThreads((prev) =>
-        prev.map((t) =>
-          t.id === targetThreadId
-            ? {
-                ...t,
-                messages: t.messages.map((m) =>
-                  m.id === assistantMessageId ? { ...m, isStreaming: false } : m
-                ),
-              }
-            : t
-        )
-      );
+      cancelAnimationFrame(frame);
+      patchAssistant({ ...waiting, isStreaming: false });
     }
   };
 
@@ -550,6 +553,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
     abortActiveGeneration();
     setIsGenerating(false);
     setThoughtCount(0);
+    sentFilesRef.current.clear();
     setSelectedProjectId(null);
     setProjects([]);
     const freshThread: ChatThread = {
@@ -579,6 +583,7 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
       .padStart(2, "0")}`;
 
     const serializedAttachments = mapAttachedFiles(submitData);
+    if (submitData.files.length > 0) sentFilesRef.current.set(userMessageId, submitData.files);
 
     const userMsg: ChatMessage = {
       id: userMessageId,
@@ -588,28 +593,22 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
       modelId: submitData.modelId,
       modelName: submitData.modelName,
       mode: submitData.mode,
-      autoMode: submitData.autoMode,
       effort: submitData.effort,
       attachedFiles: serializedAttachments,
     };
 
-    const useBuiltinFallback = !hasKenariApiKey() && Boolean(onFallbackReply);
     const initialAiMsg: ChatMessage = {
       id: assistantMessageId,
       role: "assistant",
       content: "",
       timestamp: timeStr,
-      modelId: useBuiltinFallback ? "zae-ai" : submitData.modelId,
-      modelName: useBuiltinFallback
-        ? "Zae AI"
-        : submitData.autoMode
-        ? "Auto"
-        : submitData.modelName,
-      modelProvider: useBuiltinFallback ? "google" : submitData.modelProvider || "kenari",
+      modelId: submitData.modelId,
+      modelName: submitData.modelName,
+      modelProvider: submitData.modelProvider,
       mode: submitData.mode,
-      autoMode: useBuiltinFallback ? false : submitData.autoMode,
       effort: submitData.effort,
       isStreaming: true,
+      startedAt: baseTimestamp,
     };
 
     const promptPreview =
@@ -652,15 +651,8 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
 
     const targetThreadId = resolvedThreadId;
     const historySnapshot = messages.slice(0, msgIdx - 1);
-    // The composer falls back to another model when its saved ID is not in the live catalog
-    const catalog = getCachedKenariModels();
-    const regenModelId =
-      catalog.length === 0 || catalog.some((m) => m.id === composerModelId)
-        ? composerModelId
-        : prevUserMsg.modelId && prevUserMsg.modelId !== "auto"
-        ? prevUserMsg.modelId
-        : catalog[0].id;
-    const activeEffort = composerEfforts[regenModelId] || prevUserMsg.effort || "High";
+    const model = findZaeModel(composerModelId);
+    const effort = composerEfforts[model.id] ?? model.defaultEffort;
 
     setThreads((prev) =>
       prev.map((t) =>
@@ -672,8 +664,14 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                   ? {
                       ...m,
                       content: "",
+                      trace: undefined,
                       isStreaming: true,
-                      modelId: composerAutoMode ? "auto" : regenModelId || m.modelId,
+                      startedAt: Date.now(),
+                      modelId: model.id,
+                      modelName: model.name,
+                      modelProvider: model.provider,
+                      mode: composerMode,
+                      effort,
                     }
                   : m
               ),
@@ -688,13 +686,12 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
       {
         prompt: prevUserMsg.content,
         mode: composerMode,
-        modelId: composerAutoMode ? "auto" : regenModelId,
-        modelName: composerAutoMode ? "Auto" : prevUserMsg.modelName || "Kenari AI",
-        modelProvider: "kenari",
-        effort: activeEffort as EffortLevel,
-        autoMode: composerAutoMode,
+        modelId: model.id,
+        modelName: model.name,
+        modelProvider: model.provider,
+        effort,
         attachedFiles: prevUserMsg.attachedFiles?.map((a) => a.name) || [],
-        files: [],
+        files: sentFilesRef.current.get(prevUserMsg.id) ?? [],
       },
       historySnapshot
     );
@@ -705,92 +702,74 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
       <div
         ref={chatRootRef}
         data-slot="zae-ai-minimal"
-        className="zae-chat-root relative flex flex-col items-center w-full max-w-[780px] mx-auto text-left font-sans select-text bg-transparent"
+        className="zae-chat-root zae-chat-themed relative flex flex-col items-center w-full max-w-[780px] mx-auto pt-6 text-left font-sans select-text bg-transparent"
       >
-        {messages.length > 0 && (
-          <div className="w-full rounded-[22px] border border-ink/15 bg-surface/90 backdrop-blur-md shadow-[0_20px_54px_rgb(var(--shade)/0.22)] mb-3 overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-ink/10">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/75">
-                ZaeAI
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsKenariModalOpen(true)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
-                    isKenariActive
-                      ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/35"
-                      : "bg-ink/5 text-ink/75 border-ink/15 hover:text-ink"
-                  }`}
-                >
-                  <KeyRound size={11} />
-                  <span>Kenari API</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearCurrentMessages}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium text-ink/75 hover:text-ink bg-ink/5 border border-ink/15 transition-colors cursor-pointer"
-                  title="Reset chat"
-                >
-                  <RotateCcw size={11} />
-                  <span>Reset</span>
-                </button>
+        <AIComposer
+          embedded={true}
+          fullWidth={true}
+          theme="light"
+          mode={composerMode}
+          onModeChange={setComposerMode}
+          modelId={composerModelId}
+          onModelChange={setComposerModelId}
+          modelEfforts={composerEfforts}
+          onEffortChange={handleEffortChange}
+          showRobot={true}
+          showWelcome={false}
+          alwaysShowRobot={true}
+          placeholder="Tanya apa saja ke ZaeAI"
+          isProcessing={isGenerating}
+          thoughtCount={thoughtCount}
+          showUpgradeBanner={false}
+          onSubmit={handleSendMessage}
+          onCancel={handleCancelGeneration}
+          panelTop={
+            <>
+              <div className="flex items-center justify-between gap-2 px-4 h-[52px]">
+                <ModelProviderIcon size={32} />
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearCurrentMessages}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw size={12} />
+                    Reset
+                  </button>
+                )}
               </div>
-            </div>
-            <div
-              ref={feedScrollRef}
-              className="max-h-[360px] overflow-y-auto px-4 sm:px-5 py-4 space-y-3"
-            >
-              {messages.map((message) => (
-                <ChatMessageItem
-                  key={message.id}
-                  message={message}
-                  onRegenerate={
-                    message.role === "assistant"
-                      ? () => void handleRegenerateMessage(message.id)
-                      : undefined
-                  }
-                  onOpenKenariModal={() => setIsKenariModalOpen(true)}
-                />
-              ))}
-              <div ref={messagesEndRef} />
-            </div>
-          </div>
-        )}
-
-        <div className="w-full">
-          <AIComposer
-            embedded={true}
-            fullWidth={true}
-            theme="light"
-            mode={composerMode}
-            onModeChange={setComposerMode}
-            modelId={composerModelId}
-            onModelChange={setComposerModelId}
-            autoMode={composerAutoMode}
-            onAutoModeChange={setComposerAutoMode}
-            modelEfforts={composerEfforts}
-            onEffortChange={handleEffortChange}
-            showRobot={true}
-            showWelcome={false}
-            alwaysShowRobot={true}
-            placeholder="Plan, Build, Automate / @ for context"
-            isProcessing={isGenerating}
-            thoughtCount={thoughtCount}
-            showUpgradeBanner={false}
-            showWalkthroughControl={false}
-            onOpenKenariModal={() => setIsKenariModalOpen(true)}
-            isKenariConnected={isKenariActive}
-            onSubmit={handleSendMessage}
-            onCancel={handleCancelGeneration}
-          />
-        </div>
-
-        <KenariApiModal
-          isOpen={isKenariModalOpen}
-          onClose={() => setIsKenariModalOpen(false)}
-          onKeySaved={() => setIsKenariActive(hasKenariApiKey())}
-          isDark={false}
+              <AnimatePresence initial={false}>
+                {messages.length > 0 && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                    // The space at the bottom is the mascot's, so it never covers a message
+                    className="overflow-hidden border-t border-zinc-200 pb-[52px]"
+                  >
+                    <div
+                      ref={feedScrollRef}
+                      className="max-h-[min(440px,52svh)] overflow-y-auto px-4 sm:px-5 pt-3 pb-5 space-y-2 select-text [mask-image:linear-gradient(to_bottom,#000_calc(100%_-_18px),transparent)]"
+                    >
+                      {messages.map((message) => (
+                        <ChatMessageItem
+                          key={message.id}
+                          message={message}
+                          onRegenerate={
+                            message.role === "assistant"
+                              ? () => void handleRegenerateMessage(message.id)
+                              : undefined
+                          }
+                        />
+                      ))}
+                      <div ref={messagesEndRef} />
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </>
+          }
         />
       </div>
     );
@@ -849,17 +828,6 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                 >
                   <PanelLeft size={14} />
                   <span>{isDesktopSidebarOpen ? "Sembunyikan Sidebar" : "Tampilkan Sidebar"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsKenariModalOpen(true);
-                    setIsHeaderMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.07] cursor-pointer"
-                >
-                  <KeyRound size={14} />
-                  <span>Atur Kenari API Key</span>
                 </button>
                 <button
                   type="button"
@@ -932,25 +900,6 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setIsKenariModalOpen(true)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer active:scale-95 ${
-              isKenariActive
-                ? "bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-500/40"
-                : "bg-white/80 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:border-emerald-500/40 hover:text-emerald-500"
-            }`}
-            title="Atur Kunci API Kenari AI (kenari.id)"
-          >
-            <KeyRound size={13} className={isKenariActive ? "text-emerald-500" : ""} />
-            <span className="hidden sm:inline">Kenari API</span>
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isKenariActive ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
-              }`}
-            />
-          </button>
-
-          <button
-            type="button"
             onClick={() => handleNewChat(selectedProjectId || undefined)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 dark:bg-white/[0.07] hover:bg-white dark:hover:bg-white/15 text-xs font-semibold text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 transition-all cursor-pointer active:scale-95"
             title="Mulai obrolan baru"
@@ -1002,9 +951,6 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
           onOpenDesktopSidebar={() => setIsDesktopSidebarOpen(true)}
           isDark={isDark}
           onToggleTheme={() => setIsDark((prev) => !prev)}
-          isKenariActive={isKenariActive}
-          loadedModelCount={loadedModelCount}
-          onOpenKenariModal={() => setIsKenariModalOpen(true)}
           onExportData={handleExportWorkspace}
           onResetWorkspace={handleResetWorkspace}
           embedded={embedded}
@@ -1025,21 +971,16 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                     onModeChange={setComposerMode}
                     modelId={composerModelId}
                     onModelChange={setComposerModelId}
-                    autoMode={composerAutoMode}
-                    onAutoModeChange={setComposerAutoMode}
                     modelEfforts={composerEfforts}
                     onEffortChange={handleEffortChange}
                     showRobot={true}
                     showWelcome={true}
                     title="How can I help you today?"
-                    subtitle="Tanyakan sesuatu, tulis kode, atau visualisasikan data dengan model Kenari."
+                    subtitle="Tanyakan sesuatu, tulis kode, atau visualisasikan data."
                     placeholder="Plan, Build, Automate / @ for context"
                     isProcessing={isGenerating}
                     thoughtCount={thoughtCount}
                     showUpgradeBanner={false}
-                    showWalkthroughControl={false}
-                    onOpenKenariModal={() => setIsKenariModalOpen(true)}
-                    isKenariConnected={isKenariActive}
                     onSubmit={handleSendMessage}
                     onCancel={handleCancelGeneration}
                   />
@@ -1056,7 +997,6 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                         ? () => void handleRegenerateMessage(message.id)
                         : undefined
                     }
-                    onOpenKenariModal={() => setIsKenariModalOpen(true)}
                   />
                 ))}
                 <div ref={messagesEndRef} />
@@ -1077,8 +1017,6 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                   onModeChange={setComposerMode}
                   modelId={composerModelId}
                   onModelChange={setComposerModelId}
-                  autoMode={composerAutoMode}
-                  onAutoModeChange={setComposerAutoMode}
                   modelEfforts={composerEfforts}
                   onEffortChange={handleEffortChange}
                   showRobot={true}
@@ -1088,9 +1026,6 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
                   isProcessing={isGenerating}
                   thoughtCount={thoughtCount}
                   showUpgradeBanner={false}
-                  showWalkthroughControl={false}
-                  onOpenKenariModal={() => setIsKenariModalOpen(true)}
-                  isKenariConnected={isKenariActive}
                   onSubmit={handleSendMessage}
                   onCancel={handleCancelGeneration}
                 />
@@ -1108,14 +1043,6 @@ export function ChatView({ embedded = false, minimal = false, onFallbackReply }:
           )}
         </main>
       </div>
-
-      {/* Kenari API Key Settings Modal */}
-      <KenariApiModal
-        isOpen={isKenariModalOpen}
-        onClose={() => setIsKenariModalOpen(false)}
-        onKeySaved={() => setIsKenariActive(hasKenariApiKey())}
-        isDark={isDark}
-      />
     </div>
   );
 }

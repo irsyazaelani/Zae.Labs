@@ -1,4 +1,5 @@
 import { AttachedFile } from "@/components/ui/ai-mascot-input";
+import type { TraceNode } from "@/components/ui/ai-thinking-and-tool-calls";
 import { ComposerMode } from "@/components/ui/ai-prompt-composer-with-model-selector";
 
 export interface ChatMessage {
@@ -11,12 +12,15 @@ export interface ChatMessage {
   modelProvider?: string;
   modelBadgeColor?: string;
   mode?: ComposerMode;
-  autoMode?: boolean;
   effort?: string;
   useWebSearch?: boolean;
   attachedFile?: AttachedFile | null;
   attachedFiles?: AttachedFile[];
   isStreaming?: boolean;
+  /** When the request was sent, for the elapsed time while it works. */
+  startedAt?: number;
+  /** What the assistant did for this reply: thinking, searches, files read. */
+  trace?: TraceNode[];
 }
 
 export interface ChatProject {

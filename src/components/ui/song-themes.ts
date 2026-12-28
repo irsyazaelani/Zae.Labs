@@ -12,13 +12,37 @@ export interface SongTheme {
   /** Bars of the small equalizer, also the swatch in the song list. */
   bars: [string, string, string, string]
   /** Hero pictures, back to front, in one 2000x1906 frame. `rise` moves the giant up on upright screens, as a part of it. */
-  hero: { sky: string; giant: string; rise: number; glow: [string, string] | null; ground: string }
-  /** Someone standing on the ground, if the ground picture does not already have them. */
-  figure: { src: string; lights: [string, string] } | null
+  hero: {
+    sky: string
+    giant: string
+    rise: number
+    /** Lights on the giant, taking turns. */
+    glow: [string, string] | null
+    ground: string
+    /** Lights on the ground, taking turns. */
+    fire: [string, string] | null
+    /** What moves in front of the picture, see hero-atmosphere.tsx. */
+    air: {
+      kind: "sand" | "stage" | "road"
+      /** Flow map of the ground: red and green are the direction, blue is where the ground is free. */
+      flow: string
+      /** Height of the horizon in the frame, 0 is the top. */
+      horizon: number
+      /** From colour, to colour, strength. */
+      ground: [string, string, number]
+      dust: [string, string, number]
+      /** Share of the particles in use. */
+      amount: number
+    }
+  }
   /** The hero sky is deep enough for white text on top of it. */
   deepSky: boolean
-  /** Which set of section pictures to use: /public/dune/<name>-<scenes>.webp. */
-  scenes: "battle" | "gold"
+  /** Which set of section pictures to use: /public/dune/<name>-<scenes>.webp. The outfit on the portrait is one of them: suit-<scenes>. */
+  scenes: "battle" | "dyn" | "life"
+  /** Section pictures of this song that are inside a building: nothing flies through them. */
+  indoors?: string[]
+  /** The craft made of dots beside the tools: 12 frames of 100x74, brightness is the size of a dot. */
+  dots: string
   /** CSS custom properties, without the leading dashes. */
   vars: Record<string, string>
 }
@@ -40,10 +64,15 @@ export const SONGS: SongTheme[] = [
       rise: 0.06,
       glow: ["/hero/titan-glow-a.webp", "/hero/titan-glow-b.webp"],
       ground: "/hero/warrior.webp",
+      fire: null,
+      air: {
+        kind: "sand", flow: "/hero/flow-battle.png", horizon: 0.62,
+        ground: ["#ffd9a8", "#fff0d6", 0.5], dust: ["#ff8a3a", "#ffd08a", 0.95], amount: 1,
+      },
     },
-    figure: null,
     deepSky: true,
     scenes: "battle",
+    dots: "/dune/ornithopter.png",
     vars: {
       ink: "#2b1710",
       "ink-rgb": "43 23 16",
@@ -69,10 +98,11 @@ export const SONGS: SongTheme[] = [
       "song-line": "112 52 26",
       "song-hot": "#b8401a",
       "song-bg": "255 246 234",
+      "robot-eye": "255 176 104",
     },
   },
   {
-    // Video: an orchestra in a golden wooden hall. Here: morning in front of a sun gate.
+    // Video: an orchestra in a golden wooden hall. Here: the same orchestra on a stage of gold, the instruments alone in the light.
     id: "dynasty",
     video: "hsEBQQU4vTs",
     title: "Dynasty (Orchestral Version)",
@@ -80,10 +110,22 @@ export const SONGS: SongTheme[] = [
     artist: "MIIA feat. KORK",
     accent: "#86560a",
     bars: ["#6e4408", "#a86f12", "#d79a2c", "#f2cf7c"],
-    hero: { sky: "/hero/sky-gold.webp", giant: "/hero/palace.webp", rise: 0, glow: null, ground: "/hero/ground-gold.webp" },
-    figure: { src: "/hero/astronaut-gold.webp", lights: ["/hero/lights-gold-a.webp", "/hero/lights-gold-b.webp"] },
+    hero: {
+      sky: "/hero/sky-gold.webp",
+      giant: "/hero/palace-dyn.webp",
+      rise: 0,
+      glow: ["/hero/palace-glow-dyn-a.webp", "/hero/palace-glow-dyn-b.webp"],
+      ground: "/hero/court-dyn.webp",
+      fire: ["/hero/court-glow-dyn-a.webp", "/hero/court-glow-dyn-b.webp"],
+      air: {
+        kind: "stage", flow: "/hero/flow-dyn.png", horizon: 0.53,
+        ground: ["#ffd27a", "#fff3cf", 0.55], dust: ["#e9b04a", "#fff0c0", 0.9], amount: 1,
+      },
+    },
     deepSky: false,
-    scenes: "gold",
+    scenes: "dyn",
+    indoors: ["harvester"], // the concert hall
+    dots: "/dune/dots-dyn.png",
     vars: {
       ink: "#2e1f0c",
       "ink-rgb": "46 31 12",
@@ -105,10 +147,64 @@ export const SONGS: SongTheme[] = [
       "space-edge": "rgba(58,32,6,.34)",
       "space-ring": "112 72 18",
       dusk: "66 38 8",
-      "loom-filter": "sepia(.5) saturate(1.3) hue-rotate(-8deg)",
+      "loom-filter": "sepia(.8) saturate(1.5) hue-rotate(-8deg)",
       "song-line": "104 72 22",
       "song-hot": "#a86f12",
       "song-bg": "255 250 238",
+      "robot-eye": "255 214 120",
+    },
+  },
+  {
+    // Video: fast cars and a summer by the sea. Here: a red car on the coast road to a white city.
+    id: "goodlife",
+    video: "FG9M0aEpJGE",
+    title: "Good Life",
+    short: "Good Life",
+    artist: "Kehlani & G-Eazy",
+    accent: "#b0301b",
+    bars: ["#0f6d7a", "#3fb3b0", "#f08a5c", "#cf3d24"],
+    hero: {
+      sky: "/hero/sky-life.webp",
+      giant: "/hero/giant-life.webp",
+      rise: 0,
+      glow: ["/hero/giant-glow-life-a.webp", "/hero/giant-glow-life-b.webp"],
+      ground: "/hero/coast-life.webp",
+      fire: ["/hero/coast-glow-life-a.webp", "/hero/coast-glow-life-b.webp"],
+      air: {
+        kind: "road", flow: "/hero/flow-life.png", horizon: 0.54,
+        ground: ["#cdeee9", "#fffaf0", 0.6], dust: ["#d63a6a", "#ff8fa8", 0.95], amount: 0.34,
+      },
+    },
+    deepSky: false,
+    scenes: "life",
+    indoors: ["harvester"], // the garage
+    dots: "/dune/dots-life.png",
+    vars: {
+      ink: "#0f2a33",
+      "ink-rgb": "15 42 51",
+      surface: "252 255 252",
+      shade: "24 84 96",
+      accent: "#b0301b",
+      "accent-rgb": "176 48 27",
+      "accent-deep": "#7f2010",
+      page: "229 241 236",
+      "page-bg": "linear-gradient(180deg,#e5f1ec 0%,#d9ece8 40%,#eaf3ea 74%,#f4ead8 100%)",
+      "hero-bg": "linear-gradient(#5fb6bf,#bfe2dc 45%,#e5f1ec 78%)",
+      "glow-a": "radial-gradient(closest-side,rgba(70,178,184,.24) 0%,rgba(110,196,196,.1) 48%,transparent 100%)",
+      "glow-b": "radial-gradient(closest-side,rgba(255,255,250,.8) 0%,rgba(255,252,238,.3) 52%,transparent 100%)",
+      "glow-c": "radial-gradient(closest-side,rgba(240,138,92,.18) 0%,rgba(244,168,128,.08) 50%,transparent 100%)",
+      "space-bg": "linear-gradient(180deg,rgba(8,50,64,.8) 0%,rgba(20,84,98,.58) 46%,rgba(190,96,66,.4) 100%),url(/hero/sky-life.webp) 50% 0/cover,#2f8390",
+      "space-a": "radial-gradient(48% 42% at 14% 26%,rgba(6,44,58,.32) 0%,rgba(10,60,74,.12) 46%,transparent 78%)",
+      "space-b": "radial-gradient(46% 38% at 18% 78%,rgba(255,176,130,.24) 0%,rgba(255,170,120,.09) 50%,transparent 80%)",
+      "space-c": "radial-gradient(54% 48% at 84% 48%,rgba(200,240,236,.16) 0%,rgba(180,230,226,.07) 48%,transparent 82%)",
+      "space-edge": "rgba(6,40,52,.36)",
+      "space-ring": "18 92 106",
+      dusk: "8 50 64",
+      "loom-filter": "sepia(.75) saturate(1.7) hue-rotate(-22deg)",
+      "song-line": "24 84 96",
+      "song-hot": "#cf3d24",
+      "song-bg": "250 255 252",
+      "robot-eye": "112 230 220",
     },
   },
 ]
@@ -116,22 +212,54 @@ export const SONGS: SongTheme[] = [
 /** Address of a section picture in the colours of a song. */
 export const sceneSrc = (name: string, song: SongTheme) => `/dune/${name}-${song.scenes}.webp`
 
+/** The outfit the portrait changes into. */
+export const suitSrc = (song: SongTheme) => sceneSrc("suit", song)
+
 /** Everything a song shows on the screen as it is scrolled now. */
 function picturesOf(song: SongTheme) {
-  const { hero, figure } = song
-  const scenes = [...document.querySelectorAll<HTMLImageElement>("img[data-scene]")].filter((img) => {
-    const { top, bottom } = img.getBoundingClientRect()
+  const { hero } = song
+  const scenes = [...document.querySelectorAll<HTMLElement>("[data-scene]")].filter((el) => {
+    const { top, bottom } = el.getBoundingClientRect()
     return bottom > 0 && top < window.innerHeight
   })
   return [
-    hero.sky, hero.giant, hero.ground, ...(hero.glow ?? []),
-    ...(figure ? [figure.src, ...figure.lights] : []),
-    ...scenes.map((img) => sceneSrc(img.dataset.scene ?? "", song)),
+    hero.sky, hero.giant, hero.ground, hero.air.flow, ...(hero.glow ?? []), ...(hero.fire ?? []),
+    ...scenes.map((el) => sceneSrc(el.dataset.scene ?? "", song)),
   ]
 }
 
+/**
+ * Steps between the surface (0) and the ink (900) of a song; 950 is deeper than the ink.
+ * The chat uses them in place of the zinc greys, see .zae-chat-themed in index.css.
+ */
+const TONES: Record<number, number> = {
+  0: 0, 50: 0.025, 100: 0.06, 200: 0.13, 300: 0.22, 400: 0.52, 500: 0.66, 600: 0.76, 700: 0.85, 800: 0.93, 900: 1,
+}
+
+/** "255 248 238" as "35 100% 97%", the form the shadcn colours use. */
+function toHsl(rgb: string): string {
+  const [r, g, b] = rgb.split(" ").map((c) => Number(c) / 255)
+  const max = Math.max(r, g, b)
+  const d = max - Math.min(r, g, b)
+  const l = max - d / 2
+  const h = d === 0 ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1))
+  return `${(h * 60).toFixed(1)} ${(s * 100).toFixed(1)}% ${(l * 100).toFixed(1)}%`
+}
+
+function toneVars({ surface, "ink-rgb": inkRgb }: Record<string, string>): Record<string, string> {
+  const from = surface.split(" ").map(Number)
+  const ink = inkRgb.split(" ").map(Number)
+  const tones: Record<string, string> = { "tone-950": ink.map((c) => Math.round(c * 0.62)).join(" ") }
+  for (const [step, t] of Object.entries(TONES)) {
+    tones[`tone-${step}`] = from.map((c, i) => Math.round(c + (ink[i] - c) * t)).join(" ")
+  }
+  for (const step of [0, 100, 200, 500, 900]) tones[`tone-${step}-hsl`] = toHsl(tones[`tone-${step}`])
+  return tones
+}
+
 const block = (selector: string, song: SongTheme) =>
-  `${selector}{${Object.entries(song.vars).map(([k, v]) => `--${k}:${v}`).join(";")}}`
+  `${selector}{${Object.entries({ ...song.vars, ...toneVars(song.vars) }).map(([k, v]) => `--${k}:${v}`).join(";")}}`
 
 export const SONG_CSS = [
   block(":root", SONGS[0]),
@@ -153,16 +281,34 @@ const snapshot = () => current
 
 export const useSong = () => useSyncExternalStore(subscribe, snapshot, snapshot)
 
-const loaded = new Map<string, Promise<unknown>>()
+// Holds on to the images themselves: only then can the page show them without asking the server again.
+const loaded = new Map<string, { img: HTMLImageElement; ready: Promise<unknown> }>()
 function load(src: string) {
-  let p = loaded.get(src)
-  if (!p) {
-    const img = new Image()
-    img.src = src
-    p = img.decode().catch(() => loaded.delete(src))
-    loaded.set(src, p)
-  }
-  return p
+  const known = loaded.get(src)
+  if (known) return known.ready
+  const img = new Image()
+  img.src = src
+  const ready = img.decode().catch(() => loaded.delete(src))
+  loaded.set(src, { img, ready })
+  return ready
+}
+
+/** Scenes that draw themselves: fetch what a song needs, and with `now` have it ready to be shown. */
+type Scene = (song: SongTheme, now: boolean) => Promise<unknown> | undefined
+const drawn = new Set<Scene>()
+export const onSongAhead = (scene: Scene) => {
+  drawn.add(scene)
+  return () => void drawn.delete(scene)
+}
+const ahead = (song: SongTheme, now: boolean) =>
+  Promise.all([
+    ...picturesOf(song).map(load),
+    ...[...drawn].map((scene) => scene(song, now)?.catch(() => undefined)),
+  ])
+
+/** Fetches the pictures the other songs would show now, so that choosing one does not have to wait for them. */
+export async function prepareSongs() {
+  for (const song of SONGS) if (song !== current) await ahead(song, false)
 }
 
 function apply(song: SongTheme) {
@@ -180,8 +326,8 @@ export async function showSong(song: SongTheme, x = window.innerWidth / 2, y = 0
   if (song === current) return
   // Have the pictures ready first, so the new scene is never half there. Do not wait forever.
   await Promise.race([
-    Promise.all(picturesOf(song).map(load)),
-    new Promise((done) => setTimeout(done, 2500)),
+    ahead(song, true),
+    new Promise((done) => setTimeout(done, 6000)),
   ])
   if (mine !== request) return
 

@@ -3,11 +3,9 @@ import { ChatProject, ChatThread } from "@/types/chat";
 import {
   Plus,
   Search,
-  Bell,
   ChevronDown,
   ChevronRight,
   Clock,
-  Puzzle,
   Inbox,
   MessageSquarePlus,
   MessageSquare,
@@ -17,11 +15,11 @@ import {
   X,
   Sun,
   Moon,
-  KeyRound,
   Check,
   Download,
   RotateCcw,
 } from "lucide-react";
+import { ZAE_MODELS } from "@/lib/zae-server";
 
 interface ChatSidebarProps {
   threads: ChatThread[];
@@ -40,9 +38,6 @@ interface ChatSidebarProps {
   onOpenDesktopSidebar: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
-  isKenariActive: boolean;
-  loadedModelCount?: number;
-  onOpenKenariModal: () => void;
   onExportData?: () => void;
   onResetWorkspace?: () => void;
   embedded?: boolean;
@@ -86,9 +81,6 @@ export function ChatSidebar({
   onOpenDesktopSidebar,
   isDark,
   onToggleTheme,
-  isKenariActive,
-  loadedModelCount = 0,
-  onOpenKenariModal,
   onExportData,
   onResetWorkspace,
   embedded = false,
@@ -98,7 +90,6 @@ export function ChatSidebar({
   const [isRecentOpen, setIsRecentOpen] = useState(true);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [isBellOpen, setIsBellOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [isAddingProject, setIsAddingProject] = useState(false);
@@ -123,7 +114,7 @@ export function ChatSidebar({
   }, [isAddingProject]);
 
   useEffect(() => {
-    if (!isProfileOpen && !isBellOpen) return;
+    if (!isProfileOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (isProfileOpen && profilePopoverRef.current && !profilePopoverRef.current.contains(e.target as Node)) {
         setIsProfileOpen(false);
@@ -132,7 +123,6 @@ export function ChatSidebar({
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsProfileOpen(false);
-        setIsBellOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -141,7 +131,7 @@ export function ChatSidebar({
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEsc);
     };
-  }, [isProfileOpen, isBellOpen]);
+  }, [isProfileOpen]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -243,23 +233,6 @@ export function ChatSidebar({
           <Clock size={18} strokeWidth={1.9} />
         </button>
 
-        {/* Connectors / Puzzle (Kenari API) */}
-        <button
-          type="button"
-          onClick={() => {
-            onOpenKenariModal();
-            onCloseMobile();
-          }}
-          title="Konektor & Kenari API Key"
-          aria-label="Konektor & Kenari API Key"
-          className="relative w-10 h-10 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-all cursor-pointer"
-        >
-          <Puzzle size={18} strokeWidth={1.9} />
-          {isKenariActive && (
-            <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-zinc-100 dark:ring-[#131315]" />
-          )}
-        </button>
-
         {/* Inbox / Proyek Tray */}
         <button
           type="button"
@@ -294,11 +267,6 @@ export function ChatSidebar({
           }`}
         >
           <span>IR</span>
-          <span
-            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-100 dark:border-[#121213] ${
-              isKenariActive ? "bg-emerald-500" : "bg-amber-400"
-            }`}
-          />
         </button>
 
         {isProfileOpen && (
@@ -318,15 +286,6 @@ export function ChatSidebar({
                   </div>
                 </div>
               </div>
-              <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
-                  isKenariActive
-                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                    : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10"
-                }`}
-              >
-                {isKenariActive ? "Aktif" : "Kosong"}
-              </span>
             </div>
 
             {/* Live Workspace Counters */}
@@ -345,7 +304,7 @@ export function ChatSidebar({
               </div>
               <div className="py-2 px-1">
                 <div className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                  {loadedModelCount}
+                  {ZAE_MODELS.length}
                 </div>
                 <div className="text-[10px] text-zinc-500 dark:text-zinc-400">Model</div>
               </div>
@@ -390,26 +349,6 @@ export function ChatSidebar({
 
             {/* Actions */}
             <div className="p-1 space-y-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsProfileOpen(false);
-                  onOpenKenariModal();
-                  onCloseMobile();
-                }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <KeyRound size={13} className="text-zinc-400" />
-                  <span>Kenari API Key</span>
-                </span>
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isKenariActive ? "bg-emerald-500" : "bg-amber-400"
-                  }`}
-                />
-              </button>
-
               {onExportData && (
                 <button
                   type="button"
@@ -458,7 +397,7 @@ export function ChatSidebar({
 
   const renderDrawerCard = (showMobileClose = false) => (
     <div className="flex flex-col h-full w-full rounded-2xl bg-white dark:bg-[#1a1a1c] border border-zinc-200/90 dark:border-white/[0.08] overflow-hidden shadow-xs">
-      {/* Top Action Row: + Tugas baru | Search | Bell */}
+      {/* Top Action Row: + Tugas baru | Search */}
       <div className="px-3.5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
@@ -477,7 +416,6 @@ export function ChatSidebar({
             type="button"
             onClick={() => {
               setIsSearchOpen((prev) => !prev);
-              setIsBellOpen(false);
               if (isSearchOpen) setSearchQuery("");
             }}
             title="Cari tugas atau proyek"
@@ -489,23 +427,6 @@ export function ChatSidebar({
             }`}
           >
             <Search size={15} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setIsBellOpen((prev) => !prev);
-              setIsSearchOpen(false);
-            }}
-            title="Notifikasi & Status"
-            aria-label="Notifikasi"
-            className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
-              isBellOpen
-                ? "bg-zinc-200/80 dark:bg-white/10 text-zinc-900 dark:text-white"
-                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
-            }`}
-          >
-            <Bell size={15} />
           </button>
 
           {showMobileClose && (
@@ -550,40 +471,6 @@ export function ChatSidebar({
               </button>
             )}
           </div>
-        </div>
-      )}
-
-      {/* Compact Notification Panel */}
-      {isBellOpen && (
-        <div className="mx-3 mb-2.5 p-2.5 rounded-xl bg-zinc-100/80 dark:bg-white/[0.04] border border-zinc-200/70 dark:border-white/[0.06] text-[11px] space-y-2 shrink-0">
-          <div className="flex items-center justify-between font-medium text-zinc-800 dark:text-zinc-200">
-            <span>Status ZaeAI</span>
-            <button
-              type="button"
-              onClick={() => setIsBellOpen(false)}
-              aria-label="Tutup status"
-              className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
-            >
-              <X size={12} />
-            </button>
-          </div>
-          <p className="text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            {isKenariActive
-              ? "Kenari AI API Key terpasang dan siap dipakai."
-              : "Kenari API Key belum dipasang. Daftar model dikosongkan hingga key diatur."}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setIsBellOpen(false);
-              onOpenKenariModal();
-              onCloseMobile();
-            }}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 font-semibold transition-colors cursor-pointer"
-          >
-            <KeyRound size={11} />
-            <span>{isKenariActive ? "Kelola Kenari API Key" : "Pasang Kenari API Key"}</span>
-          </button>
         </div>
       )}
 

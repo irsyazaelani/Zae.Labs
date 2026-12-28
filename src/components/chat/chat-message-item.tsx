@@ -14,10 +14,10 @@ import {
   Flame,
   ShieldAlert,
   RotateCcw,
-  KeyRound,
 } from "lucide-react";
 import { ModelProviderIcon } from "./model-provider-icon";
-import { ReasoningText } from "@/components/ui/reasoning-text";
+import LoadingState from "@/components/ui/loading-state";
+import { ThinkingState } from "@/components/ui/ai-thinking-and-tool-calls";
 import {
   copyTextSafe,
   tryParseChartSpec,
@@ -30,13 +30,11 @@ import {
 interface ChatMessageItemProps {
   message: ChatMessage;
   onRegenerate?: () => void;
-  onOpenKenariModal?: () => void;
 }
 
 export function ChatMessageItem({
   message,
   onRegenerate,
-  onOpenKenariModal,
 }: ChatMessageItemProps) {
   const [copied, setCopied] = useState(false);
 
@@ -76,8 +74,8 @@ export function ChatMessageItem({
               <User size={15} />
             </div>
           ) : (
-            <div className="w-8 h-8 rounded-xl bg-[#0d0d10] text-white flex items-center justify-center shadow-xs border border-zinc-300/30 dark:border-white/15">
-              <ModelProviderIcon provider={message.modelProvider || "kenari"} size={16} />
+            <div className="w-8 h-8 flex items-center justify-center text-zinc-900 dark:text-white">
+              <ModelProviderIcon provider={message.modelProvider} size={26} />
             </div>
           )}
         </div>
@@ -87,14 +85,10 @@ export function ChatMessageItem({
           {/* Metadata Header */}
           <div className="flex items-center flex-wrap gap-2 mb-1.5 text-xs text-zinc-500 dark:text-zinc-400">
             <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-              {isUser
-                ? "You"
-                : message.autoMode
-                ? "Auto · ZaeAI"
-                : message.modelName || "ZaeAI"}
+              {isUser ? "You" : message.modelName || "ZaeAI"}
             </span>
             {message.mode && (
-              <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono uppercase font-semibold">
+              <span className="px-1.5 py-0.5 rounded-md bg-song/10 text-song dark:text-emerald-400 text-[10px] font-mono uppercase font-semibold">
                 {message.mode}
               </span>
             )}
@@ -104,12 +98,12 @@ export function ChatMessageItem({
               </span>
             )}
             {message.useWebSearch && (
-              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+              <span className="inline-flex items-center gap-1 text-[10px] text-song dark:text-emerald-400 font-medium">
                 <Globe size={11} />
                 <span>Web</span>
               </span>
             )}
-            <span className="text-[11px] opacity-70">{message.timestamp}</span>
+            <span className="text-[11px]">{message.timestamp}</span>
           </div>
 
           {/* Attached file previews if present */}
@@ -135,33 +129,31 @@ export function ChatMessageItem({
           <div
             className={`rounded-2xl text-sm leading-relaxed ${
               isUser
-                ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 px-4 py-3 shadow-xs"
+                ? "bg-zinc-900 dark:bg-[#26262c] text-white px-4 py-3 shadow-xs"
                 : "w-full text-zinc-800 dark:text-zinc-200 py-1"
             }`}
           >
             {isUser ? (
               <p className="whitespace-pre-wrap font-medium">{message.content}</p>
             ) : (
-              <RenderAssistantContent
-                content={message.content}
-                isStreaming={message.isStreaming}
-                effort={message.effort}
-              />
+              <AssistantReply message={message} />
             )}
           </div>
 
           {/* Assistant Action Bar */}
-          {!isUser && !message.isStreaming && message.content && (
+          {!isUser && !message.isStreaming && (
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                title="Salin pesan"
-              >
-                {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-                <span>{copied ? "Tersalin" : "Salin"}</span>
-              </button>
+              {message.content && (
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  title="Salin pesan"
+                >
+                  {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                  <span>{copied ? "Tersalin" : "Salin"}</span>
+                </button>
+              )}
 
               {onRegenerate && (
                 <button
@@ -174,19 +166,6 @@ export function ChatMessageItem({
                   <span>Ulangi</span>
                 </button>
               )}
-
-              {onOpenKenariModal &&
-                (message.content.includes("Kenari AI") || message.content.includes("Kenari API Key")) && (
-                  <button
-                    type="button"
-                    onClick={onOpenKenariModal}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/25 transition-colors cursor-pointer"
-                    title="Buka Pengaturan Kenari API Key"
-                  >
-                    <KeyRound size={12} />
-                    <span>Atur Kenari API Key</span>
-                  </button>
-                )}
             </div>
           )}
         </div>
@@ -312,10 +291,10 @@ function MarkdownTable({
   };
 
   return (
-    <div className="my-3 rounded-2xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111216] shadow-xs">
+    <div className="my-3 rounded-2xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-surface dark:bg-[#111216] shadow-xs">
       <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-200/80 dark:border-white/[0.08] bg-zinc-100/70 dark:bg-zinc-900/60 text-xs">
         <div className="flex items-center gap-2 font-semibold text-zinc-700 dark:text-zinc-300">
-          <TableIcon size={13} className="text-emerald-500" />
+          <TableIcon size={13} className="text-song" />
           <span>Tabel ({rows.length} baris)</span>
         </div>
         <button
@@ -381,7 +360,7 @@ const CALLOUT_STYLES: Record<
   TIP: {
     border: "border-emerald-500/40",
     bg: "bg-emerald-500/10",
-    labelColor: "text-emerald-600 dark:text-emerald-400",
+    labelColor: "text-emerald-700 dark:text-emerald-400",
     label: "Tips",
     icon: Lightbulb,
   },
@@ -395,7 +374,7 @@ const CALLOUT_STYLES: Record<
   WARNING: {
     border: "border-amber-500/40",
     bg: "bg-amber-500/10",
-    labelColor: "text-amber-600 dark:text-amber-400",
+    labelColor: "text-amber-700 dark:text-amber-400",
     label: "Peringatan",
     icon: AlertTriangle,
   },
@@ -513,7 +492,7 @@ function RenderMarkdownTextBlock({ text }: { text: string }) {
         elements.push(
           <blockquote
             key={`q-${startIdx}`}
-            className="border-l-2 border-emerald-500 pl-3 my-2 text-zinc-600 dark:text-zinc-400 italic space-y-1"
+            className="border-l-2 border-song pl-3 my-2 text-zinc-600 dark:text-zinc-400 italic space-y-1"
           >
             {quoteLines.map((qLine, qIdx) => (
               <p key={qIdx}>
@@ -543,7 +522,7 @@ function RenderMarkdownTextBlock({ text }: { text: string }) {
               <span
                 className={`mt-0.5 w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
                   task.checked
-                    ? "bg-emerald-500 border-emerald-500 text-white"
+                    ? "bg-song border-song text-white"
                     : "border-zinc-300 dark:border-zinc-600 bg-transparent"
                 }`}
               >
@@ -642,60 +621,43 @@ function RenderMarkdownTextBlock({ text }: { text: string }) {
   return <div className="space-y-2">{elements}</div>;
 }
 
-const REASONING_PHRASES_DEFAULT = [
-  "Memahami konteks",
-  "Membaca detail permintaan",
-  "Menghubungkan informasi",
-  "Menyusun jawaban",
-];
+/** Steps on top, the answer below, and one loader for whatever has no step of its own. */
+function AssistantReply({ message }: { message: ChatMessage }) {
+  const { content, isStreaming = false, startedAt } = message;
+  const steps = message.trace ?? [];
+  const hasText = content.trim().length > 0;
+  const stepRunning = steps.some((step) => step.status === "running");
+  const stopped = !isStreaming && !hasText;
 
-const REASONING_PHRASES_DEEP = [
-  "Menganalisis konteks secara mendalam",
-  "Mengevaluasi struktur solusi",
-  "Memverifikasi detail teknis",
-  "Menyusun respons terbaik",
-];
-
-function RenderAssistantContent({
-  content,
-  isStreaming,
-  effort,
-}: {
-  content: string;
-  isStreaming?: boolean;
-  effort?: string;
-}) {
-  const isDeepEffort =
-    effort === "Ultracode" || effort === "Max" || effort === "Extra";
-
-  if (isStreaming && !content.trim()) {
-    return (
-      <div data-reasoning-active="true" className="py-1.5">
-        <ReasoningText
-          phrases={isDeepEffort ? REASONING_PHRASES_DEEP : REASONING_PHRASES_DEFAULT}
-          variant={isDeepEffort ? "scramble" : "cascade"}
-          interval={1500}
-          shimmerDuration={1.8}
-          className="text-zinc-500 dark:text-zinc-400"
+  return (
+    <div className="flex flex-col gap-2.5">
+      {steps.length > 0 && (
+        <ThinkingState
+          nodes={steps}
+          live={isStreaming && (stepRunning || !hasText)}
+          workingLabel={stopped ? "Dihentikan" : undefined}
         />
-      </div>
-    );
-  }
+      )}
+      {stopped && steps.length === 0 && (
+        <p className="text-[13px] text-zinc-500 dark:text-zinc-400">Dihentikan</p>
+      )}
+      {hasText && <RenderAssistantContent content={content} />}
+      {isStreaming && !stepRunning && (
+        <LoadingState
+          label={hasText ? "Menulis" : steps.length > 0 ? "Menyusun jawaban" : "Memikirkan jawaban"}
+          variant={hasText ? "Dots" : steps.length > 0 ? "Orbit" : "Drive"}
+          startedAt={startedAt}
+        />
+      )}
+    </div>
+  );
+}
 
+function RenderAssistantContent({ content }: { content: string }) {
   const segments = splitMarkdownSegments(content);
 
   return (
     <div className="space-y-3 font-normal leading-relaxed">
-      {isStreaming && (
-        <div data-reasoning-active="true" className="pb-1">
-          <ReasoningText
-            phrases={isDeepEffort ? REASONING_PHRASES_DEEP : REASONING_PHRASES_DEFAULT}
-            variant="swap"
-            interval={2000}
-            className="text-xs"
-          />
-        </div>
-      )}
       {segments.map((segment, index) => {
         if (segment.type === "math") {
           return <MathBlock key={index} formula={segment.content} />;
@@ -741,10 +703,6 @@ function RenderAssistantContent({
 
         return <RenderMarkdownTextBlock key={index} text={segment.content} />;
       })}
-
-      {isStreaming && (
-        <span className="inline-block w-2 h-4 ml-1 bg-emerald-500 animate-pulse align-middle" />
-      )}
     </div>
   );
 }
@@ -777,7 +735,7 @@ function FormattedInlineText({ text }: { text: string }) {
               href={linkMatch[2]}
               target="_blank"
               rel="noreferrer"
-              className="text-emerald-600 dark:text-emerald-400 underline hover:opacity-80"
+              className="text-song dark:text-emerald-400 underline hover:opacity-80"
             >
               {linkMatch[1]}
             </a>
@@ -794,7 +752,7 @@ function FormattedInlineText({ text }: { text: string }) {
           return (
             <code
               key={i}
-              className="px-1.5 py-0.5 rounded-md text-xs font-mono bg-zinc-100 dark:bg-zinc-800/80 text-emerald-600 dark:text-emerald-400 border border-zinc-200 dark:border-white/5"
+              className="px-1.5 py-0.5 rounded-md text-xs font-mono bg-zinc-100 dark:bg-zinc-800/80 text-song dark:text-emerald-400 border border-zinc-200 dark:border-white/5"
             >
               {p.slice(1, -1)}
             </code>

@@ -798,9 +798,11 @@ function AnimatedZaeLabsTitle() {
 }
 
 // ─── Hero (Zae Labs) ─────────────────────────────────────────────────────────
+const LABS_TEXT = "Zae Labs builds practical AI workflows, web experiments, and prompt systems that help creators build faster with modern tools.";
+
 function HeroSection() {
   const { deepSky } = useSong();
-  const lineShadow = deepSky ? "0 1px 14px rgba(40,10,6,0.6)" : "0 1px 12px rgb(var(--surface) / 0.8)";
+  const lineShadow = deepSky ? "0 1px 14px rgba(40,10,6,0.6)" : "0 0 3px rgb(var(--surface) / 0.7), 0 0 14px rgb(var(--surface) / 0.95), 0 0 30px rgb(var(--surface) / 0.7)";
   const lineColor = deepSky ? "#fff6ea" : "var(--ink)";
   return (
     <ParallaxScene
@@ -820,7 +822,7 @@ function HeroSection() {
       {/* Bottom left */}
       <div className="hero-anim hero-fade hero-bl" style={{ position: "absolute", bottom: 56, left: 56, maxWidth: 260, zIndex: 50, animationDelay: "0.7s" }}>
         <p style={{ fontSize: 14, color: "rgb(var(--ink-rgb) / 0.9)", lineHeight: 1.65 }}>
-          Zae Labs builds practical AI workflows, web experiments, and prompt systems that help creators build faster with modern tools.
+          {LABS_TEXT}
         </p>
       </div>
 
@@ -886,9 +888,11 @@ function PortfolioPhoto() {
   );
 }
 
+const ABOUT_TEXT = "Hi there! I'm a tech enthusiast currently focused on learning how to turn simple ideas into code. Still a work in progress, but always excited to learn and try new things.";
+
 function PortfolioHero() {
   const [typed, setTyped] = useState("");
-  const fullText = "Hi there! I'm a tech enthusiast currently focused on learning how to turn simple ideas into code. Still a work in progress, but always excited to learn and try new things.";
+  const fullText = ABOUT_TEXT;
   const timerRef = useRef(null);
   const startedRef = useRef(false);
 
@@ -2947,28 +2951,60 @@ Steps to integrate
   },
 ];
 
-// ─── Zae AI Widget (text + voice, pakai Web Speech API bawaan browser) ────────
-// Voice input (STT) & voice output (TTS) jalan penuh di sisi browser (gratis,
-// tanpa API key). Otak jawabannya nyambung ke Gemini lewat serverless function
-// /api/zae-chat (lihat file api/zae-chat.js) — API key Gemini disimpan aman
-// di server (env var GEMINI_API_KEY di Vercel), TIDAK pernah dikirim ke browser.
-const ZAE_CHAT_ENDPOINT = "/api/zae-chat";
+// ─── Zae AI ───────────────────────────────────────────────────────────────────
+// Otak jawabannya nyambung ke Gemini lewat serverless function /api/zae-chat
+// (lihat file api/zae-chat.js) — API key Gemini disimpan aman di server (env var
+// GEMINI_API_KEY di Vercel), TIDAK pernah dikirim ke browser.
+// Ini isi portofolio yang bisa dicari & dibaca Zae AI lewat tool call-nya. Semuanya
+// diambil dari data yang tampil di halaman, jadi ikut berubah kalau datanya diubah.
+const LIVE_BUILDS = {
+  "Zae AI": "AI chatbot",
+  "Grammar Checker": "English grammar checker",
+  "Instagram DL": "Instagram downloader",
+  "TikTok DL": "TikTok downloader",
+  "YouTube DL": "YouTube downloader",
+  "Facebook DL": "Facebook downloader",
+  "Twitter DL": "Twitter / X downloader",
+};
 
-async function getZaeAIReply(message, history = []) {
-  try {
-    const res = await fetch(ZAE_CHAT_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, history }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    return data.reply || "Maaf, aku belum bisa jawab itu.";
-  } catch (err) {
-    console.error("getZaeAIReply error:", err);
-    return "Aku lagi nggak bisa nyambung ke otak AI-ku nih, cek koneksi atau coba lagi sebentar ya.";
-  }
-}
+const ZAE_PORTFOLIO = [
+  {
+    id: "profil",
+    title: "Profil",
+    items: [
+      { title: "Irsya Zaelani (Zae)", text: "Tech Enthusiast & Student at IPB University" },
+      { title: "Zae Labs", text: LABS_TEXT },
+      { title: "Tentang", text: ABOUT_TEXT },
+    ],
+  },
+  {
+    id: "pengalaman",
+    title: "Pengalaman",
+    items: [...EXPERIENCE_TOP_JOURNEY, ...EXPERIENCE_BOTTOM_JOURNEY]
+      .sort((a, b) => new Date(`${a.month} 1, ${a.year}`) - new Date(`${b.month} 1, ${b.year}`))
+      .map((step) => ({ title: `${step.month} ${step.year}`, text: step.content })),
+  },
+  {
+    id: "proyek",
+    title: "Proyek",
+    items: [
+      ...WOKWI_PROJECTS.map((project) => ({ title: project.title, text: project.desc })),
+      ...TOOLS.filter((tool) => LIVE_BUILDS[tool.name]).map((tool) => ({ title: tool.name, text: LIVE_BUILDS[tool.name], href: tool.href })),
+    ],
+  },
+  {
+    id: "sertifikat",
+    title: "Sertifikat",
+    items: CERTS.flatMap((cert) => cert.links.map((link) => ({ title: link.name, text: cert.title, href: link.href }))),
+  },
+  { id: "tools", title: "Tools", items: TOOLS.map((tool) => ({ title: tool.name, text: tool.keyword, href: tool.href })) },
+  {
+    id: "prompt",
+    title: "Prompt",
+    items: CHATGPT_PROMPTS.map((item) => ({ title: item.displayTitle || item.title, text: item.desc })),
+  },
+  { id: "kontak", title: "Kontak", items: SOCIAL_LINKS.map((social) => ({ title: social.label, href: social.href })) },
+];
 
 // ─── Final CTA ────────────────────────────────────────────────────────────────
 function CTASection() {
@@ -2976,10 +3012,13 @@ function CTASection() {
     <section id="contact" className="zae-section-divider" style={{ position:"relative",background:"transparent",color:"var(--ink)",padding:"80px clamp(16px,5vw,56px) clamp(300px,37vw,720px)",boxSizing:"border-box" }}>
       <DesertScene name="fallen" focus={0.96} height={858} hold="clamp(130px, 11vw, 210px)" last />
       <div style={{ position:"relative",zIndex:1,maxWidth:1152,margin:"0 auto" }}>
-        <div className="zae-mobile-flat" style={{ position:"relative",overflow:"hidden",borderRadius:36,border:"1px solid rgb(var(--ink-rgb) / 0.11)",background:"rgb(var(--surface) / 0.44)",padding:"clamp(24px,5vw,52px) clamp(10px,3.5vw,44px)",boxSizing:"border-box",textAlign:"center",backdropFilter:"blur(12px)" }}>
-          <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:600,height:300,background:"radial-gradient(ellipse,rgb(var(--accent-rgb) / 0.16) 0%,transparent 70%)",pointerEvents:"none" }} />
-          <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",opacity:0.28,pointerEvents:"none" }}>
-            <ScrollSpin size={320} accent="var(--ink)" dim={0.5} variant="arc" />
+        <div className="zae-mobile-flat" style={{ position:"relative",borderRadius:36,border:"1px solid rgb(var(--ink-rgb) / 0.11)",background:"rgb(var(--surface) / 0.44)",padding:"clamp(24px,5vw,52px) clamp(10px,3.5vw,44px)",boxSizing:"border-box",textAlign:"center",backdropFilter:"blur(12px)" }}>
+          {/* Only the decoration is clipped: the menus of the chat may reach past the card. */}
+          <div aria-hidden="true" style={{ position:"absolute",inset:0,overflow:"hidden",borderRadius:"inherit",pointerEvents:"none" }}>
+            <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:600,height:300,background:"radial-gradient(ellipse,rgb(var(--accent-rgb) / 0.16) 0%,transparent 70%)" }} />
+            <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",opacity:0.28 }}>
+              <ScrollSpin size={320} accent="var(--ink)" dim={0.5} variant="arc" />
+            </div>
           </div>
           <p style={{ position:"relative",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:11,textTransform:"uppercase",letterSpacing:"0.3em",color:"var(--accent)",fontWeight:600,marginBottom:16 }}>
             <Sparkles size={13}/> Meet Zae AI
@@ -2999,7 +3038,7 @@ function CTASection() {
                 </div>
               }
             >
-              <ChatView embedded={true} minimal={true} onFallbackReply={getZaeAIReply} />
+              <ChatView embedded={true} minimal={true} portfolio={ZAE_PORTFOLIO} />
             </Deferred>
           </div>
 

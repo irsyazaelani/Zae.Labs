@@ -218,7 +218,7 @@ export function InteractiveChartBlock({
       {/* Header Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-zinc-200/80 dark:border-white/[0.08] bg-zinc-100/70 dark:bg-zinc-900/60">
         <div className="flex items-center gap-2 min-w-0">
-          <BarChart3 size={15} className="text-emerald-500 shrink-0" />
+          <BarChart3 size={15} className="text-song shrink-0" />
           <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
             {spec.title || "Visualisasi Grafik Data"}
           </span>
@@ -246,7 +246,7 @@ export function InteractiveChartBlock({
                 title={`Tampilkan sebagai ${item.label} Chart`}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                   active
-                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
+                    ? "bg-song/10 text-song dark:text-emerald-400 border border-song/30"
                     : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]"
                 }`}
               >
@@ -261,7 +261,7 @@ export function InteractiveChartBlock({
             onClick={() => setShowRawJson((prev) => !prev)}
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
               showRawJson
-                ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950"
+                ? "bg-zinc-900 text-white dark:bg-surface dark:text-zinc-950"
                 : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]"
             }`}
           >
@@ -282,7 +282,7 @@ export function InteractiveChartBlock({
 
       {/* Chart Canvas or Raw Data */}
       {showRawJson ? (
-        <pre className="p-4 overflow-x-auto text-xs font-mono leading-relaxed bg-[#0c0d0e] text-zinc-300 max-h-72">
+        <pre className="p-4 overflow-x-auto text-xs font-mono leading-relaxed bg-zinc-950 text-zinc-300 max-h-72">
           <code>{rawJson}</code>
         </pre>
       ) : (
@@ -506,7 +506,7 @@ export function DiagramBlock({ code }: { code: string }) {
     <div className="my-3 rounded-2xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-[#111216] shadow-sm">
       <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-200/80 dark:border-white/[0.08] bg-zinc-100/70 dark:bg-zinc-900/60 text-xs">
         <div className="flex items-center gap-2 font-semibold text-zinc-800 dark:text-zinc-200">
-          <GitBranch size={14} className="text-emerald-500" />
+          <GitBranch size={14} className="text-song" />
           <span>Diagram Alur</span>
         </div>
         <div className="flex items-center gap-1.5">
@@ -531,7 +531,7 @@ export function DiagramBlock({ code }: { code: string }) {
       </div>
 
       {!parsed || !svgLayout || showRaw ? (
-        <pre className="p-4 overflow-x-auto text-xs font-mono leading-relaxed bg-[#0c0d0e] text-zinc-300">
+        <pre className="p-4 overflow-x-auto text-xs font-mono leading-relaxed bg-zinc-950 text-zinc-300">
           <code>{code}</code>
         </pre>
       ) : (
@@ -793,11 +793,11 @@ export function RichCodeBlock({ code, language }: { code: string; language: stri
   }, [code, normalizedLang]);
 
   return (
-    <div className="relative my-3 rounded-2xl overflow-hidden border border-zinc-800 bg-[#0c0d0e] text-zinc-200 shadow-md">
+    <div className="relative my-3 rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-950 text-zinc-200 shadow-md">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-zinc-800 bg-zinc-900/70 text-xs text-zinc-400 font-mono">
         <div className="flex items-center gap-2">
           <span className="font-semibold uppercase tracking-wider text-zinc-200">{language}</span>
-          <span className="text-[10px] text-zinc-500">{lines.length} baris</span>
+          <span className="text-[10px] text-zinc-400">{lines.length} baris</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -851,7 +851,7 @@ export function RichCodeBlock({ code, language }: { code: string; language: stri
       </div>
 
       {previewMode && isPreviewable ? (
-        <div className="bg-white dark:bg-[#111318] p-2">
+        <div className="bg-surface dark:bg-[#111318] p-2">
           <iframe
             title="ZaeAI Live Preview"
             sandbox="allow-scripts"

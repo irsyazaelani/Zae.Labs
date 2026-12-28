@@ -2,6 +2,7 @@ import * as React from "react"
 import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import Lenis from "lenis"
+import { HeroAtmosphere } from "@/components/ui/hero-atmosphere"
 import { useSong } from "@/components/ui/song-themes"
 
 /**
@@ -37,7 +38,7 @@ const CSS = `
 .zp-front .zp-img{margin-left:calc(var(--title)*-.3)}
 .zp-front img{position:absolute;display:block;max-width:none;height:auto}
 .zp-front .zp-ground{inset:0;width:100%;height:100%}
-.zp-astronaut{left:42.5%;top:47.48%;width:12.5%}
+.zp-air{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 /* While the logo letters fly in, the warrior waits below the title, then steps up in front of it. */
 .zae-landing .zp-front{transform:translateY(calc(var(--h)*.24))}
 .zp-title{position:absolute;left:0;right:0;bottom:calc(100% - var(--head) - var(--h)*.02 - var(--title)*.2);display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 16px}
@@ -54,6 +55,7 @@ export interface ParallaxSceneProps extends Omit<React.HTMLAttributes<HTMLElemen
 
 export function ParallaxScene({ title, children, className, ...rest }: ParallaxSceneProps) {
   const ref = React.useRef<HTMLElement>(null)
+  const frame = React.useRef<HTMLDivElement>(null)
   const song = useSong()
 
   // Its large picture layers stay in GPU memory while they are only scrolled past: let them go.
@@ -110,13 +112,13 @@ export function ParallaxScene({ title, children, className, ...rest }: ParallaxS
         </div>
         <div className="zp-layer" data-parallax-layer="4">
           <div className="zp-front">
-            <div className="zp-img">
+            <div className="zp-img" ref={frame}>
               <img className="zp-ground" src={song.hero.ground} alt="" draggable={false} />
-              {song.figure && <img className="zp-astronaut" src={song.figure.src} alt="" draggable={false} />}
-              {song.figure?.lights.map((src, i) => (
-                <img key={i} className={`zp-astronaut zp-lights${i ? " zp-lights-b" : ""}`} src={src} alt="" draggable={false} />
+              {song.hero.fire?.map((src, i) => (
+                <img key={i} className={`zp-ground zp-lights${i ? " zp-lights-b" : ""}`} src={src} alt="" draggable={false} />
               ))}
             </div>
+            <HeroAtmosphere song={song} frame={frame} />
           </div>
         </div>
         <div className="zp-shade" />
@@ -137,13 +139,16 @@ export function useSmoothScroll(enabled: boolean) {
       virtualScroll: ({ event }) => !event.defaultPrevented,
     })
     lenis.on("scroll", ScrollTrigger.update)
+    // The time of the frame itself. The clock at the moment this runs differs a little
+    // every frame, which would make every step a little too long or too short.
+    const frameTime = () => Number(document.timeline?.currentTime ?? performance.now())
     const tick = () => {
       // The menu runs its own scroll animation: drop any leftover momentum.
       if (navigating() && lenis.isScrolling === "smooth") {
         lenis.stop()
         lenis.start()
       }
-      lenis.raf(performance.now())
+      lenis.raf(frameTime())
     }
     gsap.ticker.add(tick)
     return () => {

@@ -709,19 +709,19 @@ export function RobotBeta({
       return "bg-red-500 shadow-[0_0_10px_#ef4444,0_0_18px_rgba(239,68,68,0.7)] animate-pulse";
     }
     if (emotion === "thinking") {
-      return "bg-amber-400 shadow-[0_0_8px_#facc15]";
+      return "bg-[rgb(var(--robot-eye))] shadow-[0_0_8px_rgb(var(--robot-eye))]";
     }
     if (mood === "dizzy") {
-      return "bg-fuchsia-400 shadow-[0_0_12px_#e879f9,0_0_20px_#a855f7] animate-pulse";
+      return "bg-[rgb(var(--robot-eye))] shadow-[0_0_12px_rgb(var(--robot-eye)),0_0_20px_rgb(var(--robot-eye))] animate-pulse";
     }
     if (mood === "cool") {
-      return "bg-violet-400 shadow-[0_0_10px_#8b5cf6]";
+      return "bg-[rgb(var(--robot-eye))] shadow-[0_0_10px_rgb(var(--robot-eye))]";
     }
     if (mood === "dance" || mood === "proud") {
-      return "bg-amber-300 shadow-[0_0_12px_#fde047,0_0_20px_#f59e0b]";
+      return "bg-[rgb(var(--robot-eye))] shadow-[0_0_12px_rgb(var(--robot-eye)),0_0_20px_rgb(var(--robot-eye))]";
     }
     if (mood === "laser" || mood === "vibrate") {
-      return "bg-cyan-400 shadow-[0_0_12px_#22d3ee,0_0_18px_#06b6d4]";
+      return "bg-[rgb(var(--robot-eye))] shadow-[0_0_12px_rgb(var(--robot-eye)),0_0_18px_rgb(var(--robot-eye))]";
     }
     if (mood === "shy") {
       return "bg-pink-400 shadow-[0_0_10px_#f472b6]";
@@ -730,12 +730,12 @@ export function RobotBeta({
       return "bg-rose-400 shadow-[0_0_12px_#fb7185,0_0_18px_#f43f5e]";
     }
     if (mood === "happy" || mood === "wink" || mood === "peek") {
-      return "bg-emerald-300 shadow-[0_0_12px_#34d399,0_0_20px_#10b981]";
+      return "bg-[rgb(var(--robot-eye))] shadow-[0_0_12px_rgb(var(--robot-eye)),0_0_20px_rgb(var(--robot-eye))]";
     }
     if (mood === "sleepy") {
-      return "bg-blue-400/50 shadow-[0_0_6px_#60a5fa]";
+      return "bg-[rgb(var(--robot-eye)/0.5)] shadow-[0_0_6px_rgb(var(--robot-eye))]";
     }
-    return "bg-emerald-400 shadow-[0_0_8px_#10b981]";
+    return "bg-[rgb(var(--robot-eye))] shadow-[0_0_8px_rgb(var(--robot-eye))]";
   };
 
   // Determine motion values for all body variants
@@ -885,12 +885,12 @@ export function RobotBeta({
             transition={{ duration: 0.28, ease: "easeOut" }}
             className={`absolute -top-3 z-50 px-3 py-1 rounded-full text-white text-[11px] font-bold shadow-lg whitespace-nowrap pointer-events-none flex items-center gap-1.5 ${
               mood === "dizzy"
-                ? "bg-fuchsia-500 shadow-fuchsia-500/30"
+                ? "bg-[rgb(var(--accent-rgb))] shadow-[rgb(var(--accent-rgb)/0.3)]"
                 : mood === "cool"
-                ? "bg-violet-600 shadow-violet-500/30"
+                ? "bg-[rgb(var(--accent-rgb))] shadow-[rgb(var(--accent-rgb)/0.3)]"
                 : mood === "shy"
-                ? "bg-pink-500 shadow-pink-500/25"
-                : "bg-emerald-500 shadow-emerald-500/25"
+                ? "bg-pink-600 shadow-pink-600/25"
+                : "bg-[rgb(var(--accent-rgb))] shadow-[rgb(var(--accent-rgb)/0.25)]"
             }`}
           >
             <span>{speechBubble}</span>
@@ -912,9 +912,9 @@ export function RobotBeta({
               transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}
               className="relative w-16 h-6 flex items-center justify-between text-xs font-mono font-bold"
             >
-              <span className="text-fuchsia-400 drop-shadow-[0_0_6px_#e879f9]">*</span>
-              <span className="text-amber-300 drop-shadow-[0_0_6px_#fde047] -mt-3">@</span>
-              <span className="text-cyan-300 drop-shadow-[0_0_6px_#22d3ee]">+</span>
+              <span className="text-[rgb(var(--accent-rgb))] drop-shadow-[0_0_6px_rgb(var(--accent-rgb))]">*</span>
+              <span className="text-[rgb(var(--accent-rgb))] drop-shadow-[0_0_6px_rgb(var(--accent-rgb))] -mt-3">@</span>
+              <span className="text-[rgb(var(--accent-rgb))] drop-shadow-[0_0_6px_rgb(var(--accent-rgb))]">+</span>
             </motion.div>
           </motion.div>
         )}
@@ -927,7 +927,7 @@ export function RobotBeta({
             initial={{ opacity: 0, y: 0, x: 12 }}
             animate={{ opacity: [0, 1, 0], y: -34, x: [12, 22, 16] }}
             transition={{ duration: 2.2, repeat: Infinity, ease: "easeOut" }}
-            className="absolute -top-1 right-2 z-40 pointer-events-none text-blue-400 text-xs font-mono font-bold"
+            className="absolute -top-1 right-2 z-40 pointer-events-none text-[rgb(var(--accent-rgb))] text-xs font-mono font-bold"
           >
             Zzz...
           </motion.div>
@@ -947,8 +947,8 @@ export function RobotBeta({
               s.shape === "heart"
                 ? "text-rose-400 drop-shadow-[0_0_8px_#f43f5e]"
                 : s.shape === "spiral"
-                ? "text-fuchsia-400 drop-shadow-[0_0_8px_#e879f9]"
-                : "text-emerald-400 drop-shadow-[0_0_6px_#34d399]"
+                ? "text-[rgb(var(--accent-rgb))] drop-shadow-[0_0_8px_rgb(var(--accent-rgb))]"
+                : "text-[rgb(var(--accent-rgb))]"
             }`}
           >
             <VectorSparkleGlyph shape={s.shape} />
@@ -1014,7 +1014,7 @@ export function RobotBeta({
                   : 0,
             }}
             transition={{ duration: mood === "dizzy" || mood === "dance" ? 0.6 : 0.35 }}
-            className="w-3.5 h-4 bg-zinc-300 dark:bg-zinc-700 border-2 border-black/10 dark:border-white/10 rounded-tl-xl shadow-xs" 
+            className="w-3.5 h-4 bg-zinc-300 dark:bg-[#17171b] border-2 border-black/10 dark:border-white/15 rounded-tl-xl shadow-xs" 
           />
           <motion.div 
             animate={{ 
@@ -1032,7 +1032,7 @@ export function RobotBeta({
                   : 0,
             }}
             transition={{ duration: mood === "dizzy" || mood === "dance" ? 0.6 : 0.35 }}
-            className="w-3.5 h-4 bg-zinc-300 dark:bg-zinc-700 border-2 border-black/10 dark:border-white/10 rounded-tr-xl shadow-xs" 
+            className="w-3.5 h-4 bg-zinc-300 dark:bg-[#17171b] border-2 border-black/10 dark:border-white/15 rounded-tr-xl shadow-xs" 
           />
         </div>
 
@@ -1056,10 +1056,10 @@ export function RobotBeta({
           <div className={`absolute -right-1.5 w-1 h-5 rounded-r-xs transition-all duration-300 ${getSideEarStyle()}`} />
 
           {/* Head Chassis */}
-          <div className="z-10 w-22 h-15 rounded-xl bg-zinc-100 dark:bg-zinc-800 border-2 border-black/10 dark:border-white/20 flex items-center justify-center p-1.5 shadow-[0_3px_10px_rgba(0,0,0,0.05)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.6)] group-hover:border-emerald-500/40 transition-colors">
+          <div className="z-10 w-22 h-15 rounded-xl bg-zinc-100 dark:bg-[#17171b] border-2 border-black/10 dark:border-white/15 flex items-center justify-center p-1.5 shadow-[0_3px_10px_rgba(0,0,0,0.05)] dark:shadow-[0_3px_12px_rgba(0,0,0,0.3)] group-hover:border-[rgb(var(--accent-rgb)/0.4)] transition-colors">
             
             {/* Dark Visor Screen */}
-            <div className="relative w-full h-full bg-[#050505] rounded-lg flex items-center justify-center gap-3.5 overflow-hidden shadow-[inset_0_2px_5px_rgba(0,0,0,0.95)]">
+            <div className="relative w-full h-full bg-zinc-950 rounded-lg flex items-center justify-center gap-3.5 overflow-hidden shadow-[inset_0_2px_5px_rgba(0,0,0,0.95)]">
               
               {/* Sliding Cool Pixel Sunglasses Overlay (⌐■_■) */}
               {mood === "cool" && (
@@ -1069,11 +1069,11 @@ export function RobotBeta({
                   transition={{ type: "spring", stiffness: 360, damping: 22 }}
                   className="absolute inset-x-1.5 top-2 h-4.5 z-20 flex items-center justify-center pointer-events-none"
                 >
-                  <div className="w-6 h-3.5 rounded-sm bg-zinc-950 border border-violet-400/80 shadow-[0_0_8px_rgba(139,92,246,0.5)] relative overflow-hidden">
+                  <div className="w-6 h-3.5 rounded-sm bg-zinc-950 border border-[rgb(var(--robot-eye)/0.8)] shadow-[0_0_8px_rgb(var(--robot-eye)/0.5)] relative overflow-hidden">
                     <div className="absolute top-0.5 left-1 w-2 h-0.5 bg-white/70 rotate-[-25deg]" />
                   </div>
-                  <div className="w-2 h-0.5 bg-violet-400/80 -mt-1.5" />
-                  <div className="w-6 h-3.5 rounded-sm bg-zinc-950 border border-violet-400/80 shadow-[0_0_8px_rgba(139,92,246,0.5)] relative overflow-hidden">
+                  <div className="w-2 h-0.5 bg-[rgb(var(--robot-eye)/0.8)] -mt-1.5" />
+                  <div className="w-6 h-3.5 rounded-sm bg-zinc-950 border border-[rgb(var(--robot-eye)/0.8)] shadow-[0_0_8px_rgb(var(--robot-eye)/0.5)] relative overflow-hidden">
                     <div className="absolute top-0.5 left-1 w-2 h-0.5 bg-white/70 rotate-[-25deg]" />
                   </div>
                 </motion.div>
@@ -1085,7 +1085,7 @@ export function RobotBeta({
                   initial={{ x: -38 }}
                   animate={{ x: [-38, 38, -38] }}
                   transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut" }}
-                  className="absolute inset-y-0 w-2 bg-gradient-to-r from-transparent via-cyan-400/75 to-transparent blur-[1px] z-10 pointer-events-none"
+                  className="absolute inset-y-0 w-2 bg-gradient-to-r from-transparent via-[rgb(var(--robot-eye)/0.75)] to-transparent blur-[1px] z-10 pointer-events-none"
                 />
               )}
 
@@ -1158,7 +1158,7 @@ export function EyeLED({
   if (mood === "dizzy") {
     return (
       <motion.div
-        className="w-4 h-4 flex items-center justify-center text-fuchsia-400 drop-shadow-[0_0_8px_#e879f9]"
+        className="w-4 h-4 flex items-center justify-center text-[rgb(var(--robot-eye))] drop-shadow-[0_0_8px_rgb(var(--robot-eye))]"
         animate={{ rotate: isLeftEye ? 360 : -360 }}
         transition={{ duration: 0.7, repeat: Infinity, ease: "linear" }}
       >
@@ -1177,7 +1177,7 @@ export function EyeLED({
   // 0a. Cool / Confident Neon Eyes behind visor shades
   if (mood === "cool") {
     return (
-      <div className="w-2.5 h-2.5 rounded-xs bg-violet-400/90 shadow-[0_0_8px_#8b5cf6]" />
+      <div className="w-2.5 h-2.5 rounded-xs bg-[rgb(var(--robot-eye)/0.9)] shadow-[0_0_8px_rgb(var(--robot-eye))]" />
     );
   }
 
@@ -1185,7 +1185,7 @@ export function EyeLED({
   if (mood === "proud") {
     return (
       <motion.div
-        className="w-3.5 h-3 flex items-center justify-center text-amber-300 drop-shadow-[0_0_8px_#fde047]"
+        className="w-3.5 h-3 flex items-center justify-center text-[rgb(var(--robot-eye))] drop-shadow-[0_0_8px_rgb(var(--robot-eye))]"
         animate={{ y: [-1, -2.5, -1], scale: [0.95, 1.15, 1] }}
         transition={{ duration: 0.45, repeat: Infinity }}
       >
@@ -1200,7 +1200,7 @@ export function EyeLED({
   if (mood === "peek") {
     return (
       <motion.div
-        className="w-2.5 h-3.5 rounded-full bg-emerald-300 shadow-[0_0_10px_#34d399]"
+        className="w-2.5 h-3.5 rounded-full bg-[rgb(var(--robot-eye))] shadow-[0_0_10px_rgb(var(--robot-eye))]"
         animate={{ x: [-4, 4, -4], y: [2, 2, 2] }}
         transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut" }}
       />
@@ -1211,7 +1211,7 @@ export function EyeLED({
   if (mood === "vibrate") {
     return (
       <motion.div
-        className="w-3 h-3 rounded-xs bg-cyan-300 shadow-[0_0_12px_#22d3ee]"
+        className="w-3 h-3 rounded-xs bg-[rgb(var(--robot-eye))] shadow-[0_0_12px_rgb(var(--robot-eye))]"
         animate={{ scale: [1, 1.35, 0.85, 1.25, 1] }}
         transition={{ duration: 0.25, repeat: Infinity }}
       />
@@ -1222,7 +1222,7 @@ export function EyeLED({
   if (mood === "dance") {
     return (
       <motion.div
-        className="w-3.5 h-3.5 flex items-center justify-center text-amber-300 drop-shadow-[0_0_8px_#fde047]"
+        className="w-3.5 h-3.5 flex items-center justify-center text-[rgb(var(--robot-eye))] drop-shadow-[0_0_8px_rgb(var(--robot-eye))]"
         animate={{ scale: [0.85, 1.2, 0.9, 1.15], rotate: isLeftEye ? [-10, 10, -10] : [10, -10, 10] }}
         transition={{ duration: 0.55, repeat: Infinity, ease: "easeInOut" }}
       >
@@ -1237,7 +1237,7 @@ export function EyeLED({
   if (mood === "laser") {
     return (
       <motion.div
-        className="w-3.5 h-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_#22d3ee,0_0_18px_rgba(34,211,238,0.65)]"
+        className="w-3.5 h-1.5 rounded-full bg-[rgb(var(--robot-eye))] shadow-[0_0_10px_rgb(var(--robot-eye)),0_0_18px_rgb(var(--robot-eye)/0.65)]"
         animate={{ x: [-2, 2, -2], scaleX: [1, 1.18, 1] }}
         transition={{ duration: 0.7, repeat: Infinity, ease: "easeInOut" }}
       />
@@ -1284,7 +1284,7 @@ export function EyeLED({
     if (isLeftEye) {
       return (
         <motion.div 
-          className="w-3.5 h-1 rounded-xs bg-emerald-300 shadow-[0_0_8px_#34d399]"
+          className="w-3.5 h-1 rounded-xs bg-[rgb(var(--robot-eye))] shadow-[0_0_8px_rgb(var(--robot-eye))]"
           initial={{ scaleX: 0.5 }}
           animate={{ scaleX: [0.5, 1.1, 1] }}
           transition={{ duration: 0.2 }}
@@ -1293,7 +1293,7 @@ export function EyeLED({
     }
     return (
       <motion.div
-        className="w-3.5 h-3 flex items-center justify-center text-emerald-300 drop-shadow-[0_0_8px_#34d399]"
+        className="w-3.5 h-3 flex items-center justify-center text-[rgb(var(--robot-eye))] drop-shadow-[0_0_8px_rgb(var(--robot-eye))]"
         animate={{ scale: [0.9, 1.2, 1] }}
         transition={{ duration: 0.2 }}
       >
@@ -1308,7 +1308,7 @@ export function EyeLED({
   if (mood === "happy") {
     return (
       <motion.div
-        className="w-3.5 h-3 flex items-center justify-center text-emerald-300 drop-shadow-[0_0_8px_#34d399]"
+        className="w-3.5 h-3 flex items-center justify-center text-[rgb(var(--robot-eye))] drop-shadow-[0_0_8px_rgb(var(--robot-eye))]"
         initial={{ scale: 0.8 }}
         animate={{ scale: [0.8, 1.25, 1], y: [-1, -2, -1] }}
         transition={{ duration: 0.3 }}
@@ -1324,7 +1324,7 @@ export function EyeLED({
   if (mood === "surprised") {
     return (
       <motion.div
-        className="w-3.5 h-3.5 rounded-full border-2 border-cyan-300 bg-cyan-400/25 shadow-[0_0_10px_#22d3ee]"
+        className="w-3.5 h-3.5 rounded-full border-2 border-[rgb(var(--robot-eye))] bg-[rgb(var(--robot-eye)/0.25)] shadow-[0_0_10px_rgb(var(--robot-eye))]"
         animate={{ scale: [0.8, 1.25, 1] }}
         transition={{ duration: 0.25 }}
       />
@@ -1335,7 +1335,7 @@ export function EyeLED({
   if (mood === "curious") {
     return (
       <motion.div
-        className="w-2.5 h-4.5 rounded-xs bg-emerald-400 shadow-[0_0_10px_#34d399]"
+        className="w-2.5 h-4.5 rounded-xs bg-[rgb(var(--robot-eye))] shadow-[0_0_10px_rgb(var(--robot-eye))]"
         animate={{ 
           x: offsetX, 
           y: isLeftEye ? offsetY - 1.5 : offsetY + 0.5,
@@ -1350,7 +1350,7 @@ export function EyeLED({
   if (mood === "sleepy") {
     return (
       <motion.div
-        className="w-3.5 h-1 rounded-xs bg-emerald-400/70 shadow-[0_0_6px_#10b981]"
+        className="w-3.5 h-1 rounded-xs bg-[rgb(var(--robot-eye)/0.7)] shadow-[0_0_6px_rgb(var(--robot-eye))]"
         animate={{ scaleX: [1, 0.85, 1], opacity: [0.6, 0.9, 0.6] }}
         transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
       />
@@ -1361,7 +1361,7 @@ export function EyeLED({
   if (isBlinking && !isThinking) {
     return (
       <motion.div 
-        className="w-2.5 h-1 rounded-xs bg-emerald-400 shadow-[0_0_6px_#10b981]"
+        className="w-2.5 h-1 rounded-xs bg-[rgb(var(--robot-eye))] shadow-[0_0_6px_rgb(var(--robot-eye))]"
         animate={{ x: offsetX, y: offsetY }}
         transition={{ type: "spring", stiffness: 450, damping: 28 }}
       />
@@ -1372,7 +1372,7 @@ export function EyeLED({
   if (isThinking) {
     return (
       <motion.div
-        className="w-2.5 h-3.5 rounded-xs bg-amber-300 shadow-[0_0_10px_#facc15,0_0_18px_rgba(250,204,21,0.4)]"
+        className="w-2.5 h-3.5 rounded-xs bg-[rgb(var(--robot-eye))] shadow-[0_0_10px_rgb(var(--robot-eye)),0_0_18px_rgb(var(--robot-eye)/0.4)]"
         animate={{ 
           x: offsetX * 0.65, 
           y: offsetY * 0.65,
@@ -1382,10 +1382,10 @@ export function EyeLED({
     );
   }
 
-  // 9. Default Reading / Tracking eye in emerald green
+  // 9. Default Reading / Tracking eye in the glow of the song
   return (
     <motion.div
-      className="w-2.5 h-4.5 rounded-xs bg-emerald-400 shadow-[0_0_12px_#34d399,0_0_20px_rgba(52,211,153,0.45)]"
+      className="w-2.5 h-4.5 rounded-xs bg-[rgb(var(--robot-eye))] shadow-[0_0_12px_rgb(var(--robot-eye)),0_0_20px_rgb(var(--robot-eye)/0.45)]"
       animate={{ x: offsetX, y: offsetY }}
       transition={{ type: "spring", stiffness: 420, damping: 26 }}
     />

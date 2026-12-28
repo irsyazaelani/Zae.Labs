@@ -89,7 +89,7 @@ export function usePalette<T extends Record<string, ColorToken>>(
     const observer = new MutationObserver(resolve);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class", "style", "data-theme"],
+      attributeFilter: ["class", "style", "data-theme", "data-song"],
     });
     return () => observer.disconnect();
   }, [ref]);

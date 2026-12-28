@@ -1,5 +1,5 @@
 import * as React from "react"
-import { SONGS, showSong, useSong, type SongTheme } from "@/components/ui/song-themes"
+import { SONGS, prepareSongs, showSong, useSong, type SongTheme } from "@/components/ui/song-themes"
 
 const ORIGIN = "https://www.youtube-nocookie.com"
 const ENDED = 0
@@ -23,7 +23,7 @@ const CSS = `
 .zsong-eq.is-on i:nth-child(3){animation-duration:.54s}
 .zsong-eq.is-on i:nth-child(4){animation-duration:.4s}
 @keyframes zsongEq{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
-.zsong-card{position:absolute;z-index:1;top:calc(100% + 12px);right:calc(-1 * var(--song-after,0px));width:284px;max-width:calc(100vw - 36px);overflow:hidden;border-radius:18px;border:1px solid rgb(var(--song-line) / .28);background:rgb(var(--surface));box-shadow:0 22px 60px rgb(var(--shade) / .4);animation:zsongIn .3s cubic-bezier(.16,1,.3,1)}
+.zsong-card{position:absolute;z-index:1;top:calc(100% + 12px);right:calc(-1 * var(--song-after,0px));width:308px;max-width:calc(100vw - 36px);overflow:hidden;border-radius:18px;border:1px solid rgb(var(--song-line) / .28);background:rgb(var(--surface));box-shadow:0 22px 60px rgb(var(--shade) / .4);animation:zsongIn .3s cubic-bezier(.16,1,.3,1)}
 @keyframes zsongIn{from{opacity:0;transform:translateY(-8px)}}
 .zsong-head{display:flex;align-items:center;gap:10px;padding:11px 8px 11px 14px;color:var(--ink)}
 .zsong-head p{margin:0;font-size:13px;font-weight:600;line-height:1.35}
@@ -35,7 +35,7 @@ const CSS = `
 .zsong-err{display:block;padding:12px 14px;font-size:13px;color:var(--ink);text-decoration:underline}
 .zsong-list{display:flex;gap:6px;margin:0;padding:8px;list-style:none}
 .zsong-list li{flex:1;min-width:0}
-.zsong-pick{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:42px;border-radius:11px;border:1px solid transparent;background:rgb(var(--surface) / 0.46);color:rgb(var(--ink-rgb) / 0.85);font-size:13px;font-weight:600;cursor:pointer}
+.zsong-pick{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:42px;padding:0 4px;white-space:nowrap;border-radius:11px;border:1px solid transparent;background:rgb(var(--surface) / 0.46);color:rgb(var(--ink-rgb) / 0.85);font-size:13px;font-weight:600;cursor:pointer}
 .zsong-pick:hover{background:rgb(var(--surface) / 0.58);color:var(--ink)}
 .zsong-pick[aria-pressed="true"]{border-color:rgb(var(--song-line) / .5);color:var(--ink)}
 .zsong-pick:focus-visible{outline:2px solid var(--song-hot);outline-offset:2px}
@@ -44,8 +44,8 @@ const CSS = `
 .zsong-card.is-mini{z-index:-1;top:0;right:0;width:100%;height:100%;border:0;border-radius:9999px;background:none;box-shadow:none;pointer-events:none;animation:none}
 .zsong-card.is-mini>:not(iframe){display:none}
 .zsong:not(.has-clip) .zsong-card.is-mini{opacity:0}
-.zsong-card.is-mini iframe{position:absolute;left:50%;top:50%;width:284px;height:200px;transform:translate(-50%,-50%) scale(.44)}
-.zsong.has-clip .zsong-btn{background:rgb(var(--song-bg) / .66);border-color:var(--song-hot)}
+.zsong-card.is-mini iframe{position:absolute;left:50%;top:50%;width:308px;height:200px;transform:translate(-50%,-50%) scale(.44)}
+.zsong.has-clip .zsong-btn{background:rgb(var(--song-bg) / .84);border-color:var(--song-hot)}
 @media(max-width:1239px){.zsong-label{display:none}.zsong-btn{padding:0}}
 @media(prefers-reduced-motion:reduce){.zsong-eq.is-on i,.zsong-card{animation:none}}
 `
@@ -87,6 +87,7 @@ export function SongPlayer() {
       setStarted(true)
     }
     setOpen(true)
+    void prepareSongs()
   }
 
   const close = () => {
@@ -186,7 +187,7 @@ export function SongPlayer() {
     return () => window.removeEventListener("message", onMessage)
   }, [started])
 
-  // Lets the lights on the astronaut run livelier while the song plays.
+  // Lets the lights of the opening picture run livelier while the song plays.
   React.useEffect(() => {
     document.documentElement.classList.toggle("zae-playing", playing)
     return () => document.documentElement.classList.remove("zae-playing")

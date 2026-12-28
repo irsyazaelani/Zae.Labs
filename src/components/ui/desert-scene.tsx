@@ -40,7 +40,7 @@ interface DesertSceneProps {
   /** Part of the picture that phones look at: 0 is the left edge, 1 the right one. */
   focus?: number
   height: number
-  /** An ornithopter that crosses the sky of this picture, and how far down it flies. */
+  /** The craft of the song that crosses the sky of this picture, and how far down it flies. It stays out of indoor pictures. */
   flyer?: { to: "left" | "right"; top: string }
   /** How far the page scrolls while the picture dissolves. Not longer than what follows the section. */
   hold?: string
@@ -48,7 +48,7 @@ interface DesertSceneProps {
   last?: boolean
 }
 
-/** A desert view along the bottom of a section. The section has to be positioned. */
+/** A view of the world of the song along the bottom of a section. The section has to be positioned. */
 export function DesertScene({ name, focus = 0.5, height, flyer, hold = "64vh", last = false }: DesertSceneProps) {
   const song = useSong()
   const ref = React.useRef<HTMLDivElement>(null)
@@ -124,7 +124,7 @@ export function DesertScene({ name, focus = 0.5, height, flyer, hold = "64vh", l
           <img data-scene={name} src={sceneSrc(name, song)} width={2000} height={height} alt="" loading="lazy" decoding="sync" draggable={false} />
           <img className="zds-fire" data-scene={`${name}-fx`} src={sceneSrc(`${name}-fx`, song)} width={800} height={Math.round(height * 0.4)} alt="" loading="lazy" decoding="async" draggable={false} />
         </div>
-        {flyer && (
+        {flyer && !song.indoors?.includes(name) && (
           <div className={`zfl zfl-${flyer.to}`} style={{ "--zfl-top": flyer.top } as React.CSSProperties}>
             <div className="zfl-frame">
               <img data-scene="flyer" src={sceneSrc("flyer", song)} width={3520} height={224} alt="" loading="lazy" decoding="async" draggable={false} />

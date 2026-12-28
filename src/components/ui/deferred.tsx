@@ -119,7 +119,12 @@ export function useSkipOffscreen(ids: string[]) {
           const { style } = target as HTMLElement
           if (isIntersecting) style.removeProperty("content-visibility")
           else {
-            style.setProperty("contain-intrinsic-block-size", `auto ${boundingClientRect.height}px`)
+            // The browser adds the padding to this height itself: with the padding in it, the
+            // section would grow by that much the moment it is skipped, and push the page along.
+            const box = getComputedStyle(target)
+            const rim = [box.paddingTop, box.paddingBottom, box.borderTopWidth, box.borderBottomWidth]
+            const inner = rim.reduce((left, side) => left - parseFloat(side), boundingClientRect.height)
+            style.setProperty("contain-intrinsic-block-size", `auto ${Math.max(0, inner)}px`)
             style.setProperty("content-visibility", "auto")
           }
         }

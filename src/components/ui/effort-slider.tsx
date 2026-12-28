@@ -36,21 +36,21 @@ import { cn } from "@/lib/utils";
 export type EffortLevel =
   "low" | "medium" | "high" | "xhigh" | "max" | "ultracode";
 
-/** One effort level: its id and its name in English and German. */
+/** One effort level: its id, its name, and what it does to the answer. */
 export interface EffortLevelInfo {
   readonly id: EffortLevel;
-  readonly en: string;
-  readonly de: string;
+  readonly name: string;
+  readonly note: string;
 }
 
-/** The six levels, in slider order. `xhigh` is labelled "Extra". */
+/** The six levels, in slider order. The notes say what api/zae-server.js asks for at each level. */
 export const EFFORT_LEVELS: readonly EffortLevelInfo[] = [
-  { id: "low", en: "Low", de: "Niedrig" },
-  { id: "medium", en: "Medium", de: "Mittel" },
-  { id: "high", en: "High", de: "Hoch" },
-  { id: "xhigh", en: "Extra", de: "Extra" },
-  { id: "max", en: "Max", de: "Max" },
-  { id: "ultracode", en: "Ultracode", de: "Ultracode" },
+  { id: "low", name: "Low", note: "Ringkas, langsung ke intinya." },
+  { id: "medium", name: "Medium", note: "Seimbang, jelas, dan terstruktur." },
+  { id: "high", name: "High", note: "Lengkap, dengan alasannya." },
+  { id: "xhigh", name: "Extra", note: "Analisis mendalam, detailnya dicek ulang." },
+  { id: "max", name: "Max", note: "Sangat mendalam, dicek langkah demi langkah." },
+  { id: "ultracode", name: "Ultracode", note: "Dibongkar sampai tuntas, termasuk kasus tepi." },
 ];
 
 export interface EffortSliderProps extends Omit<
@@ -65,22 +65,17 @@ export interface EffortSliderProps extends Omit<
   onValueChange?: (value: EffortLevel) => void;
   /** Called on press and while dragging, each time the level under the pointer changes. */
   onValueInput?: (value: EffortLevel) => void;
-  /** The level that gets the taller tick and the "Recommended" caption. */
+  /** The level marked "Disarankan". */
   recommended?: EffortLevel;
-  /**
-   * Language of the built-in text (title, end labels, caption, help note, level names): `de` or any `de-*`
-   * tag for German, anything else for English. Also set as the root's `lang` attribute.
-   */
-  lang?: string;
-  /** Dims the slider and blocks pointer and keyboard changes. The track and the help button leave the tab order. */
+  /** Dims the slider and blocks pointer and keyboard changes. The track leaves the tab order. */
   disabled?: boolean;
 }
 
 /**
- * Six-level effort slider. Every level is a plain slider stop until the last one: at Ultracode a pixel trail
- * grows out of the thumb toward the left, light pulses run along it and a burst fires when the thumb lands.
- * The level name rolls like a picker wheel in the direction of the change, and the thumb snaps on a slightly
- * under-damped spring.
+ * Six-level effort slider, drawn as a pixel equalizer: bars rise from fast to thorough and light up as far as the
+ * thumb. At Ultracode the bars play, light pulses run along them and a burst fires when the thumb lands. The level
+ * name rolls like a picker wheel in the direction of the change, and the thumb snaps on a slightly under-damped
+ * spring. It has no frame of its own, so it can sit inside a menu.
  */
 export function EffortSlider({
   value,
@@ -88,7 +83,6 @@ export function EffortSlider({
   onValueChange,
   onValueInput,
   recommended = "medium",
-  lang,
   disabled = false,
   className,
   ...props
@@ -100,17 +94,12 @@ export function EffortSlider({
   });
   const committedIndex = levelIndex(committed, LAST);
   const recommendedIndex = levelIndex(recommended, 1);
-  const language = languageOf(lang);
-  const strings = STRINGS[language];
   const reducedMotion = useReducedMotion();
 
   /** The level under the pointer while dragging, else null. */
   const [liveIndex, setLiveIndex] = React.useState<number | null>(null);
   /** Ultracode styling (glowing thumb, dimmed ticks): on while the trail is out. */
   const [lit, setLit] = React.useState(committedIndex === LAST);
-  const [noteOpen, setNoteOpen] = React.useState(false);
-  const noteId = React.useId();
-  const [captionHalfWidth, setCaptionHalfWidth] = React.useState(30);
   // The server markup places the thumb with `left`; the loop moves it from there with a transform.
   const [thumbOrigin] = React.useState(committedIndex / LAST);
   const dragging = liveIndex !== null;
@@ -124,17 +113,11 @@ export function EffortSlider({
   const flashRef = React.useRef<HTMLDivElement>(null);
   const ringRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const levelRef = React.useRef<HTMLSpanElement>(null);
-  const captionRef = React.useRef<HTMLSpanElement>(null);
 
   const motionRef = useLazyRef(() => createMotion(committedIndex));
   const track = React.useRef<TrackLayout>({ width: 0, height: 0, dots: [] });
   const arrival = React.useRef<Animation[]>([]);
   const glow = React.useRef<Animation | null>(null);
-
-  function measureCaption() {
-    const half = (captionRef.current?.offsetWidth ?? 0) / 2;
-    if (half) setCaptionHalfWidth(half);
-  }
 
   const loop = useAnimationLoop(panelRef, step);
   const colors = usePalette(panelRef, SLIDER_COLORS, () => loop.kick());
@@ -144,7 +127,6 @@ export function EffortSlider({
       height: surface.height,
       dots: buildLattice(surface.width, surface.height),
     };
-    measureCaption();
     loop.kick();
   });
   const effects = useCanvas(effectsRef, () => loop.kick());
@@ -190,10 +172,6 @@ export function EffortSlider({
   React.useEffect(() => {
     loop.kick();
   }, [reducedMotion, loop]);
-
-  React.useLayoutEffect(() => {
-    measureCaption();
-  }, [strings.recommended]);
 
   function step(time: number, delta: number) {
     const state = motionRef.current;
@@ -308,10 +286,6 @@ export function EffortSlider({
       }),
     );
     play(knobRef.current, POP_KEYFRAMES, { duration: 550 });
-    play(panelRef.current, PANEL_KEYFRAMES, {
-      duration: 1000,
-      easing: "cubic-bezier(.2,.8,.2,1)",
-    });
     const word = levelRef.current?.lastElementChild;
     if (word instanceof HTMLElement) {
       word.style.transformOrigin = "left center";
@@ -406,77 +380,42 @@ export function EffortSlider({
     <div
       data-slot="effort-slider"
       data-disabled={disabled ? "" : undefined}
-      lang={lang}
       className={cn(
-        "inline-block w-[248px] max-w-full [-webkit-tap-highlight-color:transparent] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "block w-full [-webkit-tap-highlight-color:transparent] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         className,
       )}
       {...props}
     >
       <div
         ref={panelRef}
-        className="grid gap-2.5 rounded-xl border border-border bg-card px-3 pt-3 pb-2.5 text-[13px] leading-[1.3] text-foreground shadow-[0_10px_30px_-10px_rgba(20,18,30,.25),0_2px_6px_-2px_rgba(20,18,30,.12)]"
+        className="text-[12px] leading-[1.35] text-muted-foreground"
       >
-        <div className="flex min-h-[22px] items-center gap-1.5">
-          <span className="text-muted-foreground">{strings.effort}</span>
+        <div className="flex items-end justify-between gap-3">
           <LevelName
             ref={levelRef}
             index={shownIndex}
-            text={levelLabel(shownIndex, language)}
+            text={EFFORT_LEVELS[shownIndex].name}
             reducedMotion={reducedMotion}
           />
-          <button
-            type="button"
-            aria-label={strings.help}
-            aria-expanded={noteOpen}
-            aria-controls={noteId}
-            disabled={disabled}
-            onClick={() => setNoteOpen((open) => !open)}
-            className="ml-auto grid size-[22px] cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-muted-foreground outline-none hover:bg-foreground/8 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-lumesec focus-visible:outline-solid aria-expanded:bg-foreground/8 aria-expanded:text-foreground"
+          <span
+            className={cn(
+              "mb-[3px] rounded-full bg-song/10 px-2 py-0.5 text-[11px] font-medium text-song transition-opacity duration-200",
+              shownIndex !== recommendedIndex && "opacity-0",
+            )}
+            aria-hidden={shownIndex !== recommendedIndex}
           >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.3}
-              strokeLinecap="round"
-              aria-hidden="true"
-              className="size-3.5"
-            >
-              <circle cx="8" cy="8" r="6.4" />
-              <path d="M6.3 6.2a1.8 1.8 0 0 1 3.5.5c0 1.2-1.8 1.5-1.8 2.6" />
-              <circle
-                cx="8"
-                cy="11.4"
-                r=".5"
-                fill="currentColor"
-                stroke="none"
-              />
-            </svg>
-          </button>
+            Disarankan
+          </span>
         </div>
-        <p
-          id={noteId}
-          hidden={!noteOpen}
-          className="-mt-1 mb-0 text-[12px] leading-[1.45] text-muted-foreground"
-        >
-          {strings.note}
-        </p>
-        <div
-          aria-hidden="true"
-          className="flex justify-between text-[12px] text-muted-foreground"
-        >
-          <span>{strings.faster}</span>
-          <span>{strings.smarter}</span>
-        </div>
+        <p className="mt-0.5 mb-3 text-[12.5px]">{EFFORT_LEVELS[shownIndex].note}</p>
         <div
           role="slider"
           tabIndex={disabled ? -1 : 0}
-          aria-label={strings.effort}
+          aria-label="Tingkat berpikir"
           aria-valuemin={0}
           aria-valuemax={LAST}
           aria-valuenow={shownIndex}
-          aria-valuetext={levelLabel(shownIndex, language)}
+          aria-valuetext={EFFORT_LEVELS[shownIndex].name}
           aria-disabled={disabled || undefined}
           data-dragging={dragging ? "" : undefined}
           data-ultra={lit ? "" : undefined}
@@ -485,25 +424,13 @@ export function EffortSlider({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onKeyDown={handleKeyDown}
-          className="group/track relative h-[22px] cursor-pointer touch-none rounded-lg bg-muted outline-none focus-visible:shadow-[0_0_0_2px_hsl(var(--card)),0_0_0_4px_var(--lumesec)] data-[dragging]:cursor-grabbing"
+          className="group/track relative h-11 cursor-pointer touch-none rounded-xl bg-muted/70 outline-none focus-visible:shadow-[0_0_0_2px_hsl(var(--card)),0_0_0_4px_var(--lumesec)] data-[dragging]:cursor-grabbing"
         >
           <canvas
             ref={dotsRef}
             aria-hidden="true"
-            className="absolute inset-0 block size-full rounded-lg"
+            className="absolute inset-0 block size-full rounded-xl"
           />
-          <div className="pointer-events-none absolute inset-0">
-            {EFFORT_LEVELS.map((level, i) => (
-              <div
-                key={level.id}
-                className={cn(
-                  "absolute top-2 -ml-px h-1.5 w-0.5 rounded-[1px] bg-foreground/24 [transition:opacity_.3s_ease,background-color_.3s_ease] group-data-[ultra]/track:opacity-45",
-                  i === recommendedIndex && "top-1.5 h-2.5 bg-foreground/48",
-                )}
-                style={{ left: stopOffset(i) }}
-              />
-            ))}
-          </div>
           <canvas
             ref={effectsRef}
             aria-hidden="true"
@@ -511,7 +438,7 @@ export function EffortSlider({
           />
           <div
             ref={thumbRef}
-            className="pointer-events-none absolute top-0 z-[2] h-[22px] w-4 will-change-transform"
+            className="pointer-events-none absolute inset-y-0 z-[2] w-4 will-change-transform"
             style={{ left: `calc((100% - ${THUMB_WIDTH}px) * ${thumbOrigin})` }}
           >
             <div
@@ -524,25 +451,18 @@ export function EffortSlider({
                 ref={(node) => {
                   ringRefs.current[i] = node;
                 }}
-                className="absolute inset-0 rounded-[7px] border-2 border-lumesec opacity-0"
+                className="absolute inset-0 rounded-[8px] border-2 border-lumesec opacity-0"
               />
             ))}
             <div
               ref={knobRef}
-              className="absolute inset-0 rounded-md bg-white shadow-[0_1px_2px_rgba(0,0,0,.28),0_0_0_.5px_rgba(0,0,0,.18)] [transition:transform_.18s_cubic-bezier(.2,.8,.2,1),box-shadow_.4s_ease] group-data-[dragging]/track:[transform:scale(.9,.94)] group-data-[ultra]/track:shadow-[0_1px_2px_rgba(0,0,0,.28),0_0_0_1px_color-mix(in_srgb,var(--lumesec)_55%,transparent),0_0_14px_2px_color-mix(in_srgb,var(--lumesec)_50%,transparent)] motion-reduce:transition-none"
+              className="absolute inset-0 rounded-[8px] bg-white shadow-[0_1px_2px_rgba(0,0,0,.28),0_0_0_.5px_rgba(0,0,0,.18)] [transition:transform_.18s_cubic-bezier(.2,.8,.2,1),box-shadow_.4s_ease] group-data-[dragging]/track:[transform:scale(.9,.94)] group-data-[ultra]/track:shadow-[0_1px_2px_rgba(0,0,0,.28),0_0_0_1px_color-mix(in_srgb,var(--lumesec)_55%,transparent),0_0_14px_2px_color-mix(in_srgb,var(--lumesec)_50%,transparent)] motion-reduce:transition-none"
             />
           </div>
         </div>
-        <div aria-hidden="true" className="relative h-[15px]">
-          <span
-            ref={captionRef}
-            className="absolute top-0 -translate-x-1/2 text-[11.5px] whitespace-nowrap text-muted-foreground"
-            style={{
-              left: `clamp(${captionHalfWidth}px, ${stopOffset(recommendedIndex)}, calc(100% - ${captionHalfWidth}px))`,
-            }}
-          >
-            {strings.recommended}
-          </span>
+        <div aria-hidden="true" className="mt-1.5 flex justify-between text-[11.5px]">
+          <span>Lebih cepat</span>
+          <span>Lebih teliti</span>
         </div>
       </div>
     </div>
@@ -630,7 +550,7 @@ function LevelName({
     <span
       ref={ref}
       aria-hidden="true"
-      className="relative -my-1.5 inline-grid justify-items-start py-1.5 font-semibold tracking-[.005em] [perspective:180px]"
+      className="relative -my-1.5 inline-grid justify-items-start py-1.5 text-[27px] leading-[1.2] text-foreground [perspective:220px]"
       style={{ maskImage: LEVEL_MASK, WebkitMaskImage: LEVEL_MASK }}
     >
       {state.words.map((word) => (
@@ -715,7 +635,7 @@ function LevelNameWord({
     <span
       ref={node}
       className={cn(
-        "col-start-1 row-start-1 inline-block [transform-origin:50%_50%_-11px] whitespace-nowrap will-change-[transform,opacity] [backface-visibility:hidden]",
+        "font-playfair col-start-1 row-start-1 inline-block pr-1.5 [transform-origin:50%_50%_-16px] whitespace-nowrap will-change-[transform,opacity] [backface-visibility:hidden]",
         ultra &&
           "bg-[linear-gradient(100deg,var(--lumesec)_0%,var(--lumesec)_38%,var(--lumesec-glint)_50%,var(--lumesec)_62%,var(--lumesec)_100%)] [background-size:260%_100%] bg-clip-text [background-position:100%_0] text-transparent",
       )}
@@ -734,6 +654,8 @@ const THUMB_WIDTH = 16;
 const TRACK_PAD = THUMB_WIDTH / 2;
 const DOT_PITCH = 3.5;
 const DOT_SIZE = 1.5;
+/** Pixels per equalizer bar, then one column of space. */
+const BAR_COLUMNS = 3;
 /** The trail covers three quarters of the track. */
 const TRAIL_LENGTH = 0.75;
 /** Seconds for the trail to shoot out. */
@@ -744,34 +666,6 @@ const RETRACT_SECONDS = 0.35;
 const FX_X = 32;
 const FX_Y = 40;
 
-interface SliderStrings {
-  effort: string;
-  faster: string;
-  smarter: string;
-  recommended: string;
-  help: string;
-  note: string;
-}
-
-const STRINGS: Record<"en" | "de", SliderStrings> = {
-  en: {
-    effort: "Effort",
-    faster: "Faster",
-    smarter: "Smarter",
-    recommended: "Recommended",
-    help: "About effort",
-    note: "Higher effort thinks longer before answering. Ultracode also lets the agent plan multi-agent workflows on its own.",
-  },
-  de: {
-    effort: "Aufwand",
-    faster: "Schneller",
-    smarter: "Intelligenter",
-    recommended: "Empfohlen",
-    help: "Über Aufwand",
-    note: "Mehr Aufwand heißt längeres Nachdenken vor der Antwort. Ultracode lässt den Agenten zusätzlich eigenständig Multi-Agent-Workflows planen.",
-  },
-};
-
 const SLIDER_COLORS = {
   accent: ["--lumesec", "#6219f3"],
   glint: ["--lumesec-glint", "#c9bdff"],
@@ -779,8 +673,6 @@ const SLIDER_COLORS = {
   card: ["--card", "#ffffff"],
 } as const satisfies Record<string, ColorToken>;
 
-const PANEL_SHADOW =
-  "0 10px 30px -10px rgba(20,18,30,.25), 0 2px 6px -2px rgba(20,18,30,.12)";
 const KNOB_DROP = "0 1px 2px rgba(0,0,0,.28)";
 const accentMix = (percent: number) =>
   `color-mix(in srgb, var(--lumesec) ${percent}%, transparent)`;
@@ -820,16 +712,6 @@ const RING_KEYFRAMES: Keyframe[] = [
 const FLASH_KEYFRAMES: Keyframe[] = [
   { opacity: 1, transform: "scale(.3)" },
   { opacity: 0, transform: "scale(1.9)" },
-];
-const PANEL_KEYFRAMES: Keyframe[] = [
-  {
-    borderColor: "var(--lumesec)",
-    boxShadow: `${PANEL_SHADOW}, 0 0 0 1px ${accentMix(60)}, 0 0 48px 6px ${accentMix(38)}`,
-  },
-  {
-    borderColor: "hsl(var(--border))",
-    boxShadow: `${PANEL_SHADOW}, 0 0 0 0 transparent, 0 0 0 0 transparent`,
-  },
 ];
 const LEVEL_POP_KEYFRAMES: Keyframe[] = [
   { transform: "scale(.75)", opacity: 0, filter: "blur(3px)" },
@@ -882,6 +764,10 @@ const rollOutKeyframes = (direction: number): Keyframe[] => [
 interface Dot {
   x: number;
   y: number;
+  /** Equalizer bar this pixel belongs to, 0 to 1 from left to right; -1 in the gap between two bars. */
+  bar: number;
+  /** Height above the floor of the track, 0 to 1. */
+  level: number;
   density: number;
   jitter: number;
   phase: number;
@@ -972,16 +858,6 @@ function keyTarget(key: string, index: number) {
   }
 }
 
-function languageOf(lang: string | undefined): "en" | "de" {
-  return lang && /^de(-|$)/i.test(lang) ? "de" : "en";
-}
-
-const levelLabel = (index: number, language: "en" | "de") =>
-  EFFORT_LEVELS[index][language];
-
-const stopOffset = (index: number) =>
-  `calc(${TRACK_PAD}px + (100% - ${TRACK_PAD * 2}px) * ${index / LAST})`;
-
 const xFor = (position: number, width: number) =>
   TRACK_PAD + (position / LAST) * (width - 2 * TRACK_PAD);
 
@@ -1009,6 +885,7 @@ function buildLattice(width: number, height: number) {
   const rows = Math.floor((height - 4) / DOT_PITCH);
   const left = (width - (columns - 1) * DOT_PITCH) / 2;
   const top = (height - (rows - 1) * DOT_PITCH) / 2;
+  const bars = Math.ceil(columns / (BAR_COLUMNS + 1));
   const dots: Dot[] = [];
   for (let column = 0; column < columns; column++) {
     for (let row = 0; row < rows; row++) {
@@ -1016,6 +893,11 @@ function buildLattice(width: number, height: number) {
       dots.push({
         x: left + column * DOT_PITCH,
         y: top + row * DOT_PITCH,
+        bar:
+          column % (BAR_COLUMNS + 1) === BAR_COLUMNS
+            ? -1
+            : Math.floor(column / (BAR_COLUMNS + 1)) / Math.max(1, bars - 1),
+        level: (rows - 1 - row) / Math.max(1, rows - 1),
         density: hash(seed),
         jitter: hash(seed + 1.13),
         phase: hash(seed + 0.37) * TAU,
@@ -1048,6 +930,40 @@ function arrivalSparks(x: number, y: number): TrailSpark[] {
   });
 }
 
+/** The bars: low on the fast side, full height on the thorough side, lit up to the thumb. */
+function drawBars(
+  context: CanvasRenderingContext2D,
+  track: TrackLayout,
+  colors: TrailColors,
+  playing: number,
+  thumbX: number,
+  now: number,
+) {
+  const { dot, accent, glint } = colors;
+  const t = now / 1000;
+  for (const d of track.dots) {
+    if (d.bar < 0) continue;
+    let height = 0.1 + 0.84 * Math.pow(d.bar, 1.25);
+    if (playing > 0) {
+      // three slow waves that never line up, like a song's levels
+      const wave =
+        Math.sin(t * 5.1 + d.bar * 31) * 0.5 +
+        Math.sin(t * 3.3 + d.bar * 17) * 0.3 +
+        Math.sin(t * 7.7 + d.bar * 53) * 0.2;
+      height += playing * wave * (0.12 + 0.24 * d.bar);
+    }
+    if (d.level > height) continue;
+    const lit = d.x < thumbX;
+    // the top pixels of a lit bar catch the light
+    const tip = lit ? smoothstep(height - 0.3, height, d.level) * playing : 0;
+    const color = lit ? mixRgb(accent, glint, tip * 0.75) : dot;
+    context.globalAlpha = lit ? 0.5 + 0.5 * d.bar : 0.42;
+    context.fillStyle = `rgb(${color[0] | 0},${color[1] | 0},${color[2] | 0})`;
+    context.fillRect(d.x - DOT_SIZE / 2, d.y - DOT_SIZE / 2, DOT_SIZE, DOT_SIZE);
+  }
+  context.globalAlpha = 1;
+}
+
 function drawTrail(
   context: CanvasRenderingContext2D,
   track: TrackLayout,
@@ -1060,6 +976,7 @@ function drawTrail(
   const { width, height } = track;
   if (!width) return;
   context.clearRect(0, 0, width, height);
+  drawBars(context, track, colors, reduced ? 0 : state.ultra, thumbX, now);
   if (state.ultra <= 0) return;
   const growth = state.growing ? easeOutCubic(state.ultra) : state.ultra;
   const { dot, accent, glint } = colors;
@@ -1105,7 +1022,8 @@ function drawTrail(
 
     const density =
       0.9 - 0.8 * Math.pow(n, 0.85) + pulse * 0.25 + burstGlow * 0.75;
-    if (d.density > density) continue;
+    // loose pixels stay sparse, so the bars keep their shape
+    if (d.density > density * (0.3 + 0.7 * Math.max(pulse, burstGlow))) continue;
 
     let alpha = 0.95 - 0.68 * n;
     let tint = 1 - smoothstep(0.2, 1, n) * 0.85;

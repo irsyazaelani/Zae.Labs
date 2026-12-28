@@ -1,19 +1,15 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { PiBrainFill } from 'react-icons/pi';
-import { RefreshCw, KeyRound } from 'lucide-react';
 import { RobotBeta } from '@/components/ui/ai-mascot-input';
 import {
-  DEFAULT_FAVORITE_MODEL_IDS,
-  KENARI_UPDATED_EVENT,
-  KenariCatalogModel,
-  ModelProvider,
-  fetchKenariModels,
-  getCachedKenariModels,
-  hasKenariApiKey,
-} from '@/lib/kenari-api';
+  ZAE_MODELS,
+  findZaeModel,
+  type ModelProvider,
+  type ZaeModel,
+} from '@/lib/zae-server';
 import { ModelProviderIcon } from '@/components/chat/model-provider-icon';
 
 import {
@@ -42,16 +38,14 @@ const COMPOSER_TO_SLIDER_EFFORT: Record<EffortLevel, SliderEffortId> = {
   Max: 'max',
   Ultracode: 'ultracode',
 };
-type ModelFilterTab = 'fav' | 'all';
 
 export interface AIComposerSubmission {
   prompt: string;
   mode: ComposerMode;
   modelId: string;
   modelName: string;
-  modelProvider?: ModelProvider;
+  modelProvider: ModelProvider;
   effort: EffortLevel;
-  autoMode: boolean;
   attachedFiles: string[];
   files: File[];
 }
@@ -67,9 +61,6 @@ export interface AIComposerProps {
   /** Controlled active model ID. */
   modelId?: string;
   onModelChange?: (modelId: string) => void;
-  /** Controlled Auto routing toggle. */
-  autoMode?: boolean;
-  onAutoModeChange?: (auto: boolean) => void;
   /** Controlled per-model effort overrides. */
   modelEfforts?: Record<string, EffortLevel>;
   onEffortChange?: (modelId: string, effort: EffortLevel) => void;
@@ -95,21 +86,16 @@ export interface AIComposerProps {
   onCancel?: () => void;
   /** Show the optional upgrade banner below the composer. */
   showUpgradeBanner?: boolean;
-  /** Show the interactive walkthrough button. */
-  showWalkthroughControl?: boolean;
-  /** Open Kenari API Key configuration modal when unconfigured. */
-  onOpenKenariModal?: () => void;
-  /** Explicit parent connection status synced with KenariApiModal. */
-  isKenariConnected?: boolean;
+  /** Shown inside the card above the input, so a chat and its input are one panel. */
+  panelTop?: React.ReactNode;
   /** Completed/submitted prompt count used for RobotBeta post-thinking reactions. */
   thoughtCount?: number;
   /** Receives the prompt, mode, model, effort, and selected files. */
   onSubmit?: (submission: AIComposerSubmission) => void | Promise<void>;
 }
 
-interface ModelOption extends KenariCatalogModel {
+interface ModelOption extends ZaeModel {
   effort: EffortLevel;
-  isFav: boolean;
 }
 
 interface ContextTagOption {
@@ -142,8 +128,6 @@ interface ISpeechRecognitionInstance {
 
 type SpeechRecognitionConstructor = new () => ISpeechRecognitionInstance;
 
-const FAV_STORAGE_KEY = 'zaeai_fav_models_v2';
-
 const CONTEXT_OPTIONS: ContextTagOption[] = [
   { tag: '@codebase', category: 'Workspace' },
   { tag: '@docs', category: 'References' },
@@ -151,50 +135,6 @@ const CONTEXT_OPTIONS: ContextTagOption[] = [
 ];
 
 const ALL_MODES: ComposerMode[] = ['Plan', 'Ask', 'Build'];
-
-function loadFavoriteIds(): string[] {
-  try {
-    const saved = localStorage.getItem(FAV_STORAGE_KEY);
-    if (saved) {
-      const parsed: unknown = JSON.parse(saved);
-      if (Array.isArray(parsed)) {
-        return parsed.filter((item): item is string => typeof item === 'string');
-      }
-    }
-  } catch {
-    // Ignore storage access errors
-  }
-  return DEFAULT_FAVORITE_MODEL_IDS;
-}
-
-function normalizeModelKey(id: string): string {
-  const withoutNs = id.includes('/') ? id.split('/').pop() || id : id;
-  return withoutNs.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-function isModelFavorite(id: string, favIds: string[]): boolean {
-  if (favIds.includes(id)) return true;
-  const norm = normalizeModelKey(id);
-  return favIds.some((fid) => normalizeModelKey(fid) === norm);
-}
-
-function hydrateModels(
-  catalog: KenariCatalogModel[],
-  favIds: string[]
-): ModelOption[] {
-  return catalog.map((m) => ({
-    ...m,
-    effort: m.defaultEffort,
-    isFav: isModelFavorite(m.id, favIds),
-  }));
-}
-
-function loadInitialModels(): ModelOption[] {
-  const catalog = getCachedKenariModels();
-  if (catalog.length === 0) return [];
-  const favIds = loadFavoriteIds();
-  return hydrateModels(catalog, favIds);
-}
 
 function loadInitialTheme(fallback?: ThemeMode): ThemeMode {
   if (fallback) return fallback;
@@ -235,8 +175,6 @@ export default function AIComposer({
   onModeChange,
   modelId: controlledModelId,
   onModelChange,
-  autoMode: controlledAutoMode,
-  onAutoModeChange,
   modelEfforts: controlledModelEfforts,
   onEffortChange,
   embedded = false,
@@ -250,9 +188,7 @@ export default function AIComposer({
   isProcessing = false,
   onCancel,
   showUpgradeBanner = true,
-  showWalkthroughControl = true,
-  onOpenKenariModal,
-  isKenariConnected,
+  panelTop,
   thoughtCount = 0,
   onSubmit,
 }: AIComposerProps = {}) {
@@ -274,30 +210,8 @@ export default function AIComposer({
 
   const [modeMenuOpen, setModeMenuOpen] = useState<boolean>(false);
 
-  const [internalAutoMode, setInternalAutoMode] = useState<boolean>(false);
-  const autoMode = controlledAutoMode ?? internalAutoMode;
-  const setAutoMode = useCallback(
-    (next: boolean) => {
-      if (onAutoModeChange) onAutoModeChange(next);
-      if (controlledAutoMode === undefined) setInternalAutoMode(next);
-    },
-    [onAutoModeChange, controlledAutoMode]
-  );
-
   const [modelMenuOpen, setModelMenuOpen] = useState<boolean>(false);
-  const [searchRevealed, setSearchRevealed] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [modelFilterTab, setModelFilterTab] = useState<ModelFilterTab>('fav');
-  const [rawModels, setRawModels] = useState<ModelOption[]>(loadInitialModels);
-  const [isRefreshingModels, setIsRefreshingModels] = useState<boolean>(false);
-  const [modelCatalogSource, setModelCatalogSource] = useState<'live' | 'cache' | 'empty'>(() =>
-    getCachedKenariModels().length > 0 ? 'cache' : 'empty'
-  );
-  const [hasKeyState, setHasKeyState] = useState<boolean>(() =>
-    isKenariConnected ?? hasKenariApiKey()
-  );
-
-  const [internalModelId, setInternalModelId] = useState<string>('qwen3.8-max');
+  const [internalModelId, setInternalModelId] = useState<string>(ZAE_MODELS[0].id);
   const activeModelId = controlledModelId ?? internalModelId;
   const setActiveModelId = useCallback(
     (nextId: string) => {
@@ -307,19 +221,14 @@ export default function AIComposer({
     [onModelChange, controlledModelId]
   );
 
-  const models = useMemo(
-    () =>
-      controlledModelEfforts
-        ? rawModels.map((m) => ({
-            ...m,
-            effort: controlledModelEfforts[m.id] ?? m.effort,
-          }))
-        : rawModels,
-    [rawModels, controlledModelEfforts]
-  );
+  const [internalEfforts, setInternalEfforts] = useState<Record<string, EffortLevel>>({});
+  const models = useMemo<ModelOption[]>(() => {
+    const efforts = controlledModelEfforts ?? internalEfforts;
+    return ZAE_MODELS.map((m) => ({ ...m, effort: efforts[m.id] ?? m.defaultEffort }));
+  }, [controlledModelEfforts, internalEfforts]);
 
-  const [hoveredModelId, setHoveredModelId] = useState<string | null>(null);
-  const [modelMenuPointerReady, setModelMenuPointerReady] = useState<boolean>(false);
+  /** The menu opens above its button, or below when there is no room above. */
+  const [modelMenuBelow, setModelMenuBelow] = useState<boolean>(false);
 
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -331,88 +240,13 @@ export default function AIComposer({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [contextMenuOpen, setContextMenuOpen] = useState<boolean>(false);
 
-  // Walkthrough tour state
-  const [isPlayingTour, setIsPlayingTour] = useState<boolean>(false);
-  const [tourExpandAddFiles, setTourExpandAddFiles] = useState<boolean>(false);
-  const [tourExpandRecord, setTourExpandRecord] = useState<boolean>(false);
-  const [tourHoverAutoPill, setTourHoverAutoPill] = useState<boolean>(false);
-
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const isHoveringModelRowRef = useRef<boolean>(false);
-  const isHoveringEffortMenuRef = useRef<boolean>(false);
-  const isDraggingEffortRef = useRef<boolean>(false);
-  const hideEffortTimerRef = useRef<number | null>(null);
-  const auxTimersRef = useRef<number[]>([]);
-  const tourTimersRef = useRef<number[]>([]);
 
   // Speech recognition refs
   const recognitionRef = useRef<ISpeechRecognitionInstance | null>(null);
   const isRecordingRef = useRef<boolean>(false);
   const basePromptRef = useRef<string>('');
-
-  const applyKenariResult = useCallback(
-    (result: Awaited<ReturnType<typeof fetchKenariModels>>) => {
-      const hasKeyNow = hasKenariApiKey();
-      setModelCatalogSource(result.source);
-      setHasKeyState(hasKeyNow);
-      if (result.models.length === 0 && !hasKeyNow) {
-        setAutoMode(false);
-      }
-      setRawModels((prev) => {
-        if (result.models.length === 0) {
-          return [];
-        }
-        const currentFavIds = prev.filter((m) => m.isFav).map((m) => m.id);
-        const favIds = currentFavIds.length > 0 ? currentFavIds : loadFavoriteIds();
-        const effortMap = new Map(prev.map((m) => [m.id, m.effort]));
-        return result.models.map((item) => ({
-          ...item,
-          effort: effortMap.get(item.id) || item.defaultEffort,
-          isFav: isModelFavorite(item.id, favIds),
-        }));
-      });
-    },
-    [setAutoMode]
-  );
-
-  const syncKenariCatalog = useCallback(async () => {
-    setHasKeyState(hasKenariApiKey());
-    setIsRefreshingModels(true);
-    try {
-      const result = await fetchKenariModels();
-      applyKenariResult(result);
-    } finally {
-      setIsRefreshingModels(false);
-    }
-  }, [applyKenariResult]);
-
-  // Load live Kenari model catalog on mount and re-sync when Kenari API key is saved/cleared
-  useEffect(() => {
-    let cancelled = false;
-    fetchKenariModels().then((result) => {
-      if (!cancelled) {
-        applyKenariResult(result);
-      }
-    });
-
-    const handleKenariUpdate = () => {
-      if (cancelled) return;
-      setHasKeyState(hasKenariApiKey());
-      fetchKenariModels().then((result) => {
-        if (!cancelled) {
-          applyKenariResult(result);
-        }
-      });
-    };
-
-    window.addEventListener(KENARI_UPDATED_EVENT, handleKenariUpdate);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(KENARI_UPDATED_EVENT, handleKenariUpdate);
-    };
-  }, [applyKenariResult, isKenariConnected]);
 
   // Auto-clear transient composer toast notifications
   useEffect(() => {
@@ -457,14 +291,12 @@ export default function AIComposer({
     const handleGlobalClick = () => {
       setModeMenuOpen(false);
       setModelMenuOpen(false);
-      setHoveredModelId(null);
       setContextMenuOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setModeMenuOpen(false);
         setModelMenuOpen(false);
-        setHoveredModelId(null);
         setContextMenuOpen(false);
         setProModalOpen(false);
       }
@@ -477,19 +309,8 @@ export default function AIComposer({
     };
   }, []);
 
-  // Cleanup all timers and recording streams on unmount
-  useEffect(() => {
-    const aux = auxTimersRef.current;
-    const tour = tourTimersRef.current;
-    return () => {
-      if (hideEffortTimerRef.current !== null) {
-        window.clearTimeout(hideEffortTimerRef.current);
-      }
-      aux.forEach((id) => window.clearTimeout(id));
-      tour.forEach((id) => window.clearTimeout(id));
-      stopRecording();
-    };
-  }, [stopRecording]);
+  // Stop the microphone on unmount
+  useEffect(() => stopRecording, [stopRecording]);
 
   // Auto-resize prompt textarea cleanly
   useEffect(() => {
@@ -500,127 +321,21 @@ export default function AIComposer({
     el.style.height = `${nextHeight}px`;
   }, [promptText]);
 
-  const clearHideEffortTimeout = useCallback(() => {
-    if (hideEffortTimerRef.current !== null) {
-      window.clearTimeout(hideEffortTimerRef.current);
-      hideEffortTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleHideEffortSubmenu = useCallback(() => {
-    clearHideEffortTimeout();
-    hideEffortTimerRef.current = window.setTimeout(() => {
-      if (
-        !isHoveringEffortMenuRef.current &&
-        !isHoveringModelRowRef.current &&
-        !isDraggingEffortRef.current
-      ) {
-        setHoveredModelId(null);
-      }
-    }, 90);
-  }, [clearHideEffortTimeout]);
-
-  useEffect(() => {
-    const releaseDrag = () => {
-      if (isDraggingEffortRef.current) {
-        isDraggingEffortRef.current = false;
-      }
-    };
-    window.addEventListener('pointerup', releaseDrag);
-    window.addEventListener('pointercancel', releaseDrag);
-    return () => {
-      window.removeEventListener('pointerup', releaseDrag);
-      window.removeEventListener('pointercancel', releaseDrag);
-    };
-  }, []);
-
   const orderedModes = useMemo(() => {
     const inactive = ALL_MODES.filter((m) => m !== mode);
     return [...inactive, mode];
   }, [mode]);
 
-  const activeModel = useMemo<ModelOption | null>(() => {
-    if (models.length === 0) return null;
-    const exact = models.find((m) => m.id === activeModelId);
-    if (exact) return exact;
-    const targetNorm = normalizeModelKey(activeModelId);
-    const normMatch = models.find((m) => normalizeModelKey(m.id) === targetNorm);
-    if (normMatch) return normMatch;
-    return (
-      models.find((m) => m.isFav && m.provider === 'qwen') ||
-      models.find((m) => m.provider === 'qwen') ||
-      models.find((m) => m.isFav) ||
-      models[0] ||
-      null
-    );
-  }, [models, activeModelId]);
-
-  const favCount = useMemo(() => models.filter((m) => m.isFav).length, [models]);
-
-  const visibleModels = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return models.filter((m) => {
-      const matchesTab = modelFilterTab === 'fav' ? m.isFav : true;
-      const matchesSearch =
-        m.name.toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q) ||
-        m.providerLabel.toLowerCase().includes(q) ||
-        m.effort.toLowerCase().includes(q);
-      return matchesTab && matchesSearch;
-    });
-  }, [models, modelFilterTab, searchQuery]);
-
-  const hoveredModel = useMemo(
-    () => (hoveredModelId ? models.find((m) => m.id === hoveredModelId) || null : null),
-    [models, hoveredModelId]
-  );
-
-  const effortBottomOffsetPx = useMemo(() => {
-    if (!hoveredModelId) return 0;
-    const idx = visibleModels.findIndex((m) => m.id === hoveredModelId);
-    if (idx < 0) return 0;
-    const rowsFromBottom = Math.min(6, visibleModels.length) - 1 - Math.min(idx, 5);
-    return rowsFromBottom <= 1 ? 0 : Math.min(110, (rowsFromBottom - 1) * 26);
-  }, [visibleModels, hoveredModelId]);
-
-  const isEffortMenuVisible = modelMenuOpen && hoveredModel !== null;
-
-  const handleToggleFavStar = (e: React.MouseEvent, targetId: string) => {
-    e.stopPropagation();
-    const updated = rawModels.map((m) => (m.id === targetId ? { ...m, isFav: !m.isFav } : m));
-    setRawModels(updated);
-    if (updated.find((m) => m.id === targetId)?.isFav) {
-      setActiveModelId(targetId);
-      setAutoMode(false);
-    }
-    try {
-      const favIds = updated.filter((m) => m.isFav).map((m) => m.id);
-      localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify(favIds));
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  const handleSelectModel = (e: React.MouseEvent, modelId: string) => {
-    e.stopPropagation();
-    setActiveModelId(modelId);
-    setAutoMode(false);
-    setModelMenuOpen(false);
-    setHoveredModelId(null);
-  };
+  const activeModel =
+    models.find((m) => m.id === findZaeModel(activeModelId).id) ?? models[0];
 
   const commitModelEffort = useCallback(
     (targetModelId: string, effort: EffortLevel) => {
-      if (onEffortChange) {
-        onEffortChange(targetModelId, effort);
-      }
-      setRawModels((prev) =>
-        prev.map((m) => (m.id === targetModelId ? { ...m, effort } : m))
-      );
+      onEffortChange?.(targetModelId, effort);
+      setInternalEfforts((prev) => ({ ...prev, [targetModelId]: effort }));
       setActiveModelId(targetModelId);
-      setAutoMode(false);
     },
-    [onEffortChange, setActiveModelId, setAutoMode]
+    [onEffortChange, setActiveModelId]
   );
 
   const handleOpenModelMenu = (e: React.MouseEvent) => {
@@ -631,37 +346,8 @@ export default function AIComposer({
     const nextOpen = !modelMenuOpen;
     setModelMenuOpen(nextOpen);
     if (nextOpen) {
-      setModelFilterTab(favCount > 0 ? 'fav' : 'all');
-      setHoveredModelId(null);
-      setModelMenuPointerReady(false);
-      setSearchRevealed(false);
-      setSearchQuery('');
-      const tid = window.setTimeout(() => {
-        setSearchRevealed(true);
-      }, 140);
-      auxTimersRef.current.push(tid);
-    }
-  };
-
-  const handleToggleAutoInMenu = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!hasKeyState && models.length === 0) {
-      setModelMenuOpen(false);
-      if (onOpenKenariModal) {
-        onOpenKenariModal();
-      } else {
-        setToastMessage('Pasang Kenari API Key terlebih dahulu untuk menggunakan mode Auto.');
-      }
-      return;
-    }
-    const nextAuto = !autoMode;
-    setAutoMode(nextAuto);
-    if (nextAuto) {
-      const tid = window.setTimeout(() => {
-        setModelMenuOpen(false);
-        setHoveredModelId(null);
-      }, 180);
-      auxTimersRef.current.push(tid);
+      const { top, bottom } = e.currentTarget.getBoundingClientRect();
+      setModelMenuBelow(top < 390 && window.innerHeight - bottom > top);
     }
   };
 
@@ -771,20 +457,13 @@ export default function AIComposer({
       return;
     }
 
-    const chosenModel = activeModel;
-    const routingLabel = autoMode
-      ? 'Auto Router'
-      : chosenModel
-      ? `${chosenModel.name} (${chosenModel.effort})`
-      : 'Belum ada model';
     const submission: AIComposerSubmission = {
       prompt: trimmed,
       mode,
-      modelId: autoMode ? 'auto' : chosenModel?.id || '',
-      modelName: autoMode ? 'Auto' : chosenModel?.name || 'Belum ada model',
-      modelProvider: autoMode ? 'kenari' : chosenModel?.provider || 'kenari',
-      effort: chosenModel?.effort || 'High',
-      autoMode,
+      modelId: activeModel.id,
+      modelName: activeModel.name,
+      modelProvider: activeModel.provider,
+      effort: activeModel.effort,
       attachedFiles: [...attachedFiles],
       files: [...selectedFiles],
     };
@@ -799,13 +478,12 @@ export default function AIComposer({
     setContextMenuOpen(false);
     setModeMenuOpen(false);
     setModelMenuOpen(false);
-    setHoveredModelId(null);
 
     try {
       await onSubmit?.(submission);
       if (!embedded && !onSubmit) {
         setToastMessage(
-          `[${mode} · ${routingLabel}] UI demo only — connect onSubmit to execute this prompt.`
+          `[${mode} · ${activeModel.name}] UI demo only — connect onSubmit to execute this prompt.`
         );
       }
     } catch {
@@ -817,91 +495,51 @@ export default function AIComposer({
     }
   };
 
-  const clearWalkthroughTimers = useCallback(() => {
-    tourTimersRef.current.forEach((id) => window.clearTimeout(id));
-    tourTimersRef.current = [];
-    setIsPlayingTour(false);
-    setTourExpandAddFiles(false);
-    setTourExpandRecord(false);
-    setTourHoverAutoPill(false);
-  }, []);
-
-  const runVideoWalkthrough = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isPlayingTour) {
-      clearWalkthroughTimers();
-      return;
-    }
-
-    clearWalkthroughTimers();
-    setIsPlayingTour(true);
-
-    setMode('Build');
-    setModeMenuOpen(false);
-    setAutoMode(false);
-    setModelMenuOpen(false);
-    setActiveModelId(models[0]?.id || 'qwen3.8-max');
-    setHoveredModelId(null);
-    setSearchQuery('');
-    setSearchRevealed(false);
-
-    const schedule = (fn: () => void, delayMs: number) => {
-      const timerId = window.setTimeout(fn, delayMs);
-      tourTimersRef.current.push(timerId);
-    };
-
-    schedule(() => setTourExpandAddFiles(true), 600);
-    schedule(() => setTourExpandAddFiles(false), 1900);
-    schedule(() => setModeMenuOpen(true), 2400);
-    schedule(() => {
-      setMode('Plan');
-      setModeMenuOpen(false);
-    }, 3500);
-    schedule(() => setModeMenuOpen(true), 4400);
-    schedule(() => {
-      setMode('Build');
-      setModeMenuOpen(false);
-    }, 5400);
-    schedule(() => {
-      setModelMenuOpen(true);
-      setModelFilterTab('all');
-      setHoveredModelId('qwen3.8-max');
-      setSearchRevealed(false);
-    }, 6100);
-    schedule(() => setSearchRevealed(true), 6350);
-    schedule(() => setHoveredModelId('claude-sonnet-5-5'), 7100);
-    schedule(() => setHoveredModelId('deepseek-v4-pro'), 7800);
-    schedule(() => {
-      setHoveredModelId(null);
-      searchInputRef.current?.focus();
-    }, 8350);
-    schedule(() => setSearchQuery('qwen'), 9100);
-    schedule(() => {
-      setSearchQuery('');
-      setHoveredModelId('qwen3.8-max');
-    }, 10300);
-    schedule(() => setAutoMode(true), 11400);
-    schedule(() => {
-      setModelMenuOpen(false);
-      setHoveredModelId(null);
-    }, 11900);
-    schedule(() => setTourHoverAutoPill(true), 12800);
-    schedule(() => {
-      setTourHoverAutoPill(false);
-      setAutoMode(false);
-    }, 14100);
-    schedule(() => setTourExpandRecord(true), 15000);
-    schedule(() => {
-      setTourExpandRecord(false);
-      setIsPlayingTour(false);
-    }, 16500);
-  };
-
   const formattedRecordingTime = useMemo(() => {
     const mins = Math.floor(recordingSeconds / 60);
     const secs = String(recordingSeconds % 60).padStart(2, '0');
     return `${mins}:${secs}`;
   }, [recordingSeconds]);
+
+  const fileChips =
+    attachedFiles.length > 0 &&
+    attachedFiles.map((fileName, idx) => (
+      <div
+        key={`${fileName}-${idx}`}
+        className="inline-flex shrink-0 items-center gap-2 px-3 py-1 rounded-full text-xs shadow-sm"
+        style={{
+          background: 'var(--chip-bg)',
+          border: '1px solid var(--chip-border)',
+          color: 'var(--text-primary)',
+        }}
+      >
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 16 16"
+          fill="none"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <path
+            d="M9.5 2H4.5C3.67 2 3 2.67 3 3.5V12.5C3 13.33 3.67 14 4.5 14H11.5C12.33 14 13 13.33 13 12.5V5.5L9.5 2Z"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
+        </svg>
+        <span className="max-w-[120px] sm:max-w-[160px] truncate">{fileName}</span>
+        <button
+          type="button"
+          onClick={() => {
+            setAttachedFiles((prev) => prev.filter((_, i) => i !== idx));
+            setSelectedFiles((prev) => prev.filter((_, i) => i !== idx));
+          }}
+          aria-label={`Hapus ${fileName}`}
+          className="opacity-70 hover:opacity-100 ml-0.5 cursor-pointer"
+        >
+          ×
+        </button>
+      </div>
+    ));
 
   const isTyping =
     promptText.length > 0 || attachedFiles.length > 0 || isRecording || isProcessing;
@@ -909,6 +547,15 @@ export default function AIComposer({
   const currentEmotion = isProcessing ? 'thinking' : 'reading';
   const isSubmitReady = promptText.trim().length > 0 || attachedFiles.length > 0;
   const hasActivePopover = modeMenuOpen || modelMenuOpen || contextMenuOpen;
+  const robotOnInput = showRobotOnInput && (
+    <RobotBeta
+      emotion={currentEmotion}
+      textLength={promptText.length}
+      isListening={isRecording}
+      forceJump={isProcessing}
+      thoughtCount={thoughtCount}
+    />
+  );
 
   return (
     <div
@@ -940,13 +587,13 @@ export default function AIComposer({
       <style>{`
         .aic-root[data-theme="dark"] {
           --bg-canvas: #3e3c44;
-          --card-bg: #18181c;
-          --card-border: rgba(255, 255, 255, 0.08);
+          --card-bg: #0a0a0c;
+          --card-border: rgba(255, 255, 255, 0.1);
           --card-focus-border: rgba(255, 255, 255, 0.16);
           --card-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.45), 0 1px 0 0 rgba(255, 255, 255, 0.05) inset;
 
-          --pill-bg: #26262c;
-          --pill-hover-bg: #2d2d34;
+          --pill-bg: #1a1a1f;
+          --pill-hover-bg: #24242a;
           --pill-border: rgba(255, 255, 255, 0.095);
           --pill-hover-border: rgba(255, 255, 255, 0.15);
           --pill-inset: 0 1px 0 0 rgba(255, 255, 255, 0.05) inset;
@@ -954,12 +601,11 @@ export default function AIComposer({
           --ghost-hover-bg: rgba(255, 255, 255, 0.045);
           --ghost-hover-border: rgba(255, 255, 255, 0.075);
 
-          --popover-bg-start: #2b2b33;
-          --popover-bg-end: #1f1f25;
+          --popover-bg-start: #1b1b20;
+          --popover-bg-end: #131317;
           --popover-border: rgba(255, 255, 255, 0.12);
           --popover-shadow: 0 22px 48px -10px rgba(0, 0, 0, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.08) inset;
           --menu-item-hover: rgba(255, 255, 255, 0.065);
-          --model-row-hover: rgba(14, 14, 18, 0.68);
 
           --filter-track-bg: rgba(12, 12, 16, 0.48);
           --filter-track-border: rgba(255, 255, 255, 0.06);
@@ -973,9 +619,8 @@ export default function AIComposer({
           --placeholder-color: #8c8b93;
           --icon-primary: #e4e4e8;
           --chevron-color: #9e9da6;
-          --effort-header: #d4d4d8;
 
-          --submit-bg: #222227;
+          --submit-bg: #1a1a1f;
           --submit-border: rgba(255, 255, 255, 0.08);
           --submit-color: #7c7b84;
           --submit-ready-bg: #ffffff;
@@ -1029,7 +674,6 @@ export default function AIComposer({
           --popover-border: rgba(24, 24, 28, 0.11);
           --popover-shadow: 0 22px 48px -12px rgba(15, 23, 42, 0.16), 0 4px 14px -4px rgba(15, 23, 42, 0.07), 0 1px 0 0 rgba(255, 255, 255, 0.9) inset;
           --menu-item-hover: rgba(24, 24, 28, 0.055);
-          --model-row-hover: rgba(24, 24, 28, 0.065);
 
           --filter-track-bg: rgba(24, 24, 28, 0.055);
           --filter-track-border: rgba(24, 24, 28, 0.06);
@@ -1043,7 +687,6 @@ export default function AIComposer({
           --placeholder-color: #82818a;
           --icon-primary: #27272c;
           --chevron-color: #6c6b74;
-          --effort-header: #52525b;
 
           --submit-bg: #f3f3f6;
           --submit-border: rgba(24, 24, 28, 0.085);
@@ -1079,6 +722,7 @@ export default function AIComposer({
         }
 
         .aic-composer-card {
+          --card-pad: 18px;
           position: relative;
           width: 100%;
           max-width: 596px;
@@ -1086,12 +730,61 @@ export default function AIComposer({
           border-radius: 24px;
           border: 1px solid var(--card-border);
           box-shadow: var(--card-shadow);
-          padding: 18px 18px 15px 18px;
+          padding: var(--card-pad) var(--card-pad) 15px;
           transition: background-color 0.25s ease, border-color 0.2s ease, box-shadow 0.25s ease;
         }
 
         .aic-composer-card.full-width {
           max-width: 100%;
+        }
+
+        /* One panel: whatever is shown above the input reaches the card's edges. */
+        .aic-composer-card.with-panel {
+          padding-top: 0;
+        }
+
+        .aic-panel-top {
+          position: relative;
+          margin: 0 calc(var(--card-pad) * -1) 16px;
+          border-bottom: 1px solid var(--card-border);
+        }
+
+        /* Phones: room for the model name next to the other buttons. */
+        @media (max-width: 639px) {
+          .aic-composer-card {
+            --card-pad: 12px;
+            padding-bottom: 12px;
+          }
+
+          .aic-composer-card .aic-prompt-input {
+            padding-left: 4px;
+            padding-right: 4px;
+          }
+
+          .aic-composer-card .aic-mode-btn {
+            padding: 0 13px;
+          }
+
+          .aic-composer-card .aic-mode-btn svg {
+            display: none;
+          }
+
+          .aic-composer-card .aic-model-trigger-btn {
+            padding: 0 4px;
+            gap: 4px;
+          }
+        }
+
+        @media (max-width: 379px) {
+          .aic-composer-card .aic-mode-btn {
+            padding: 0 10px;
+          }
+
+          .aic-composer-card .aic-model-trigger-btn {
+            padding: 0 2px;
+            gap: 2px;
+            font-size: 13px;
+          }
         }
 
         .aic-composer-card:focus-within {
@@ -1159,8 +852,7 @@ export default function AIComposer({
           justify-content: flex-start;
         }
 
-        .aic-add-files-btn:hover,
-        .aic-add-files-btn.expanded {
+        .aic-add-files-btn:hover {
           width: 112px;
           padding: 0 13px 0 11px;
         }
@@ -1179,8 +871,7 @@ export default function AIComposer({
           pointer-events: none;
         }
 
-        .aic-add-files-btn:hover .aic-add-files-label,
-        .aic-add-files-btn.expanded .aic-add-files-label {
+        .aic-add-files-btn:hover .aic-add-files-label {
           opacity: 1;
           transform: translateX(0);
         }
@@ -1224,52 +915,6 @@ export default function AIComposer({
           border-color: var(--ghost-hover-border);
         }
 
-        .aic-auto-trigger-btn {
-          height: 38px;
-          border-radius: 9999px;
-          padding: 0 12px;
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          background: transparent;
-          border: 1px solid transparent;
-          color: var(--text-primary);
-          font-family: inherit;
-          font-size: 14px;
-          font-weight: 500;
-          letter-spacing: -0.011em;
-          cursor: pointer;
-          transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-        }
-
-        .aic-auto-trigger-btn:hover,
-        .aic-auto-trigger-btn.hovered-state {
-          background: var(--pill-bg);
-          border-color: var(--pill-border);
-          box-shadow: var(--pill-inset);
-          padding: 0 11px 0 14px;
-          gap: 12px;
-        }
-
-        .aic-auto-trigger-btn .aic-auto-chevron {
-          display: inline-flex;
-        }
-
-        .aic-auto-trigger-btn .aic-auto-inline-switch {
-          display: none;
-          align-items: center;
-        }
-
-        .aic-auto-trigger-btn:hover .aic-auto-chevron,
-        .aic-auto-trigger-btn.hovered-state .aic-auto-chevron {
-          display: none;
-        }
-
-        .aic-auto-trigger-btn:hover .aic-auto-inline-switch,
-        .aic-auto-trigger-btn.hovered-state .aic-auto-inline-switch {
-          display: inline-flex;
-        }
-
         .aic-record-btn {
           width: 38px;
           padding: 0 10px;
@@ -1277,7 +922,6 @@ export default function AIComposer({
         }
 
         .aic-record-btn:hover,
-        .aic-record-btn.expanded,
         .aic-record-btn.recording {
           width: 98px;
           padding: 0 13px 0 11px;
@@ -1304,7 +948,6 @@ export default function AIComposer({
         }
 
         .aic-record-btn:hover .aic-record-label,
-        .aic-record-btn.expanded .aic-record-label,
         .aic-record-btn.recording .aic-record-label {
           opacity: 1;
           transform: translateX(0);
@@ -1370,15 +1013,6 @@ export default function AIComposer({
           pointer-events: auto;
         }
 
-        .aic-effort-submenu-bridge::before {
-          content: "";
-          position: absolute;
-          top: -8px;
-          bottom: -8px;
-          left: -16px;
-          width: 16px;
-        }
-
         .aic-mode-menu-item {
           height: 36px;
           padding: 0 14px;
@@ -1399,129 +1033,68 @@ export default function AIComposer({
           background: var(--menu-item-hover);
         }
 
-        .aic-model-filter-bar {
-          display: flex;
-          align-items: center;
-          padding: 2px;
-          margin: 2px 4px 6px 4px;
-          border-radius: 9999px;
-          background: var(--filter-track-bg);
-          border: 1px solid var(--filter-track-border);
+        /* framer-motion moves this one, so the popover's own transitions stay out of the way */
+        .aic-glass-popover.aic-model-menu {
+          padding: 10px;
+          border-radius: 22px;
+          transition: none;
         }
 
-        .aic-model-filter-pill {
-          flex: 1;
-          height: 26px;
-          padding: 0 10px;
-          border-radius: 9999px;
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-          font-size: 13px;
-          font-weight: 500;
-          letter-spacing: -0.012em;
-          color: var(--text-secondary);
-          background: transparent;
-          border: 1px solid transparent;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 5px;
-          cursor: pointer;
-          transition:
-            color 0.16s ease,
-            background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-            border-color 0.18s ease,
-            box-shadow 0.18s ease;
-        }
-
-        .aic-model-filter-pill:hover {
+        .aic-model-tile {
+          position: relative;
+          padding: 12px;
+          border-radius: 14px;
+          border: 1px solid var(--popover-border);
           color: var(--text-primary);
-        }
-
-        .aic-model-filter-pill.active {
-          color: var(--text-primary);
-          background: var(--filter-active-bg);
-          border-color: var(--filter-active-border);
-          box-shadow: var(--filter-active-shadow);
-        }
-
-        .aic-fav-star-btn {
-          width: 22px;
-          height: 22px;
-          border-radius: 9999px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          color: var(--text-muted);
-          background: transparent;
-          border: none;
-          padding: 0;
-          cursor: pointer;
-          flex-shrink: 0;
-          transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
-        }
-
-        .aic-fav-star-btn:hover {
-          color: #facc15;
-          transform: scale(1.16);
-        }
-
-        .aic-fav-star-btn.starred {
-          color: #facc15;
-        }
-
-        .aic-fav-star-btn:active {
-          transform: scale(0.9);
-        }
-
-        .aic-model-row {
-          height: 38px;
-          padding: 0 11px 0 6px;
-          border-radius: 9999px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
           font-family: inherit;
+          text-align: left;
           letter-spacing: -0.011em;
           cursor: pointer;
-          transition: background-color 0.14s ease;
+          transition: background-color 0.16s ease;
         }
 
-        .aic-model-row:hover,
-        .aic-model-row.active-hover {
-          background: var(--model-row-hover);
+        .aic-model-tile:hover {
+          background: var(--menu-item-hover);
         }
 
-        .aic-ios-switch {
-          width: 40px;
-          height: 23px;
-          border-radius: 9999px;
-          background: var(--switch-off-bg);
-          padding: 2.5px;
-          display: inline-flex;
-          align-items: center;
-          cursor: pointer;
-          transition: background-color 0.2s ease;
-          position: relative;
-          flex-shrink: 0;
-          border: none;
+        .aic-model-tile:focus-visible {
+          outline: 2px solid var(--submit-ready-bg);
+          outline-offset: 2px;
         }
 
-        .aic-ios-switch.on {
-          background: var(--accent-blue);
+        .aic-model-note {
+          color: var(--text-secondary);
         }
 
-        .aic-ios-switch-thumb {
+        .aic-model-tile[aria-pressed='true'] {
+          border-color: transparent;
+        }
+
+        .aic-model-pick {
+          position: absolute;
+          inset: 0 auto 0 0;
+          width: calc(50% - 4px);
+          transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+          border-radius: 14px;
+          border: 1.5px solid var(--submit-ready-bg);
+          background: color-mix(in srgb, var(--submit-ready-bg) 7%, transparent);
+        }
+
+        .aic-model-check {
+          display: grid;
+          place-items: center;
           width: 18px;
           height: 18px;
-          border-radius: 50%;
-          background: #ffffff;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-          transform: translateX(0);
-          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+          border-radius: 9999px;
+          border: 1.5px solid var(--popover-border);
+          color: transparent;
+          transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
         }
 
-        .aic-ios-switch.on .aic-ios-switch-thumb {
-          transform: translateX(17px);
+        .aic-model-check.on {
+          background: var(--submit-ready-bg);
+          border-color: var(--submit-ready-bg);
+          color: var(--submit-ready-color);
         }
 
         .aic-pro-banner {
@@ -1563,23 +1136,6 @@ export default function AIComposer({
           align-items: center;
           justify-content: center;
           cursor: pointer;
-        }
-
-        .aic-search-row-wrap {
-          overflow: hidden;
-          max-height: 0;
-          opacity: 0;
-          transition:
-            max-height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-            opacity 0.2s ease,
-            margin-bottom 0.2s ease;
-          margin-bottom: 0;
-        }
-
-        .aic-search-row-wrap.revealed {
-          max-height: 42px;
-          opacity: 1;
-          margin-bottom: 4px;
         }
 
         .aic-floating-control-pill {
@@ -1706,278 +1262,221 @@ export default function AIComposer({
           </div>
         )}
 
-        {/* Attached Context File Chips */}
-        {attachedFiles.length > 0 && (
-          <div className="w-full mb-2.5 flex flex-wrap gap-2">
-            {attachedFiles.map((fileName, idx) => (
-              <div
-                key={`${fileName}-${idx}`}
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs shadow-sm"
-                style={{
-                  background: 'var(--chip-bg)',
-                  border: '1px solid var(--chip-border)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <path
-                    d="M9.5 2H4.5C3.67 2 3 2.67 3 3.5V12.5C3 13.33 3.67 14 4.5 14H11.5C12.33 14 13 13.33 13 12.5V5.5L9.5 2Z"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                  />
-                </svg>
-                <span className="max-w-[160px] truncate">{fileName}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachedFiles((prev) => prev.filter((_, i) => i !== idx));
-                    setSelectedFiles((prev) => prev.filter((_, i) => i !== idx));
-                  }}
-                  aria-label={`Hapus ${fileName}`}
-                  className="opacity-70 hover:opacity-100 ml-0.5 cursor-pointer"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        {!panelTop && fileChips && <div className="w-full mb-2.5 flex flex-wrap gap-2">{fileChips}</div>}
 
         {/* Flying Robot Container Space + Primary Composer Card */}
         <motion.div
           className="relative w-full"
-          animate={{ paddingTop: showRobotOnInput ? 72 : 0 }}
+          initial={false}
+          animate={{ paddingTop: robotOnInput && !panelTop ? 72 : 0 }}
           transition={{ type: 'spring', stiffness: 320, damping: 26 }}
         >
-          {showRobotOnInput && (
-            <motion.div
-              layoutId="robot-mascot-container"
-              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-              className="absolute top-1 right-4 sm:right-6 z-10 pointer-events-auto"
-            >
-              <RobotBeta
-                emotion={currentEmotion}
-                textLength={promptText.length}
-                isListening={isRecording}
-                forceJump={isProcessing}
-                thoughtCount={thoughtCount}
-              />
-            </motion.div>
-          )}
-
-          <section
-            className={`aic-composer-card ${fullWidth ? 'full-width' : ''} ${
-              hasActivePopover ? 'z-40' : 'z-20'
-            }`}
-          >
-            {/* @ Context Mention Popover */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className={`aic-glass-popover ${
-                contextMenuOpen ? 'aic-popover-visible' : 'aic-popover-hidden'
-              } absolute left-4 bottom-[74px] w-56 rounded-[16px] p-1.5 z-40`}
-            >
-              <div
-                className="px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider"
-                style={{ color: 'var(--text-secondary)' }}
+          <div className="relative w-full">
+            {robotOnInput && !panelTop && (
+              // Only the welcome screen needs the flight between two places.
+              <motion.div
+                layoutId={showWelcome ? 'robot-mascot-container' : undefined}
+                transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+                className="absolute bottom-full -mb-2 right-4 sm:right-6 z-10 pointer-events-auto"
               >
-                Add Context
-              </div>
-              {CONTEXT_OPTIONS.map((item) => (
-                <button
-                  key={item.tag}
-                  type="button"
-                  onClick={(e) => handleInsertContextTag(e, item.tag)}
-                  className="aic-mode-menu-item w-full text-left px-2.5 py-1.5 rounded-lg text-sm flex items-center justify-between"
-                >
-                  <span>{item.tag}</span>
-                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    {item.category}
-                  </span>
-                </button>
-              ))}
-            </div>
+                {robotOnInput}
+              </motion.div>
+            )}
 
-            {/* Prompt Textarea */}
-            <textarea
-              ref={promptInputRef}
-              rows={1}
-              value={promptText}
-              onChange={handlePromptChange}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  handleSubmitPrompt();
-                }
-              }}
-              className="aic-prompt-input"
-              placeholder={
-                isRecording
-                  ? 'Mendengarkan suara Anda...'
-                  : isProcessing
-                  ? 'Sedang memproses jawaban...'
-                  : placeholder
-              }
-              aria-label="Prompt input"
-            />
+            <section
+              className={`aic-composer-card ${fullWidth ? 'full-width' : ''} ${
+                panelTop ? 'with-panel' : ''
+              } ${hasActivePopover ? 'z-40' : 'z-20'}`}
+            >
+              {panelTop && (
+                <div className="aic-panel-top">
+                  {panelTop}
+                  {/* Over the chat, so attaching a file never pushes the send button down. */}
+                  {fileChips && (
+                    <div className="absolute bottom-2 left-3 right-[120px] z-10 flex gap-1.5 overflow-x-auto">
+                      {fileChips}
+                    </div>
+                  )}
+                  {/* Sits on the line above the input, however tall the chat gets. */}
+                  {robotOnInput && (
+                    <div className="absolute -bottom-2 right-3 sm:right-5 z-10">{robotOnInput}</div>
+                  )}
+                </div>
+              )}
 
-            {/* Bottom Controls Bar */}
-            <div className="flex items-center justify-between gap-1.5 sm:gap-2 relative">
-              {/* Left Controls Group */}
-              <div className="flex items-center gap-1 sm:gap-2.5 flex-1 min-w-0">
-                {/* 1. "+ Add files" Expanding Button */}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`aic-pill-control aic-add-files-btn shrink-0 ${
-                    tourExpandAddFiles ? 'expanded' : ''
-                  }`}
-                  aria-label="Add files"
-                  title="Lampirkan file atau gambar"
+              {/* @ Context Mention Popover */}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`aic-glass-popover ${
+                  contextMenuOpen ? 'aic-popover-visible' : 'aic-popover-hidden'
+                } absolute left-4 bottom-[74px] w-56 rounded-[16px] p-1.5 z-40`}
+              >
+                <div
+                  className="px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    className="flex-shrink-0"
-                    style={{ color: 'var(--icon-primary)' }}
+                  Add Context
+                </div>
+                {CONTEXT_OPTIONS.map((item) => (
+                  <button
+                    key={item.tag}
+                    type="button"
+                    onClick={(e) => handleInsertContextTag(e, item.tag)}
+                    className="aic-mode-menu-item w-full text-left px-2.5 py-1.5 rounded-lg text-sm flex items-center justify-between"
                   >
-                    <path
-                      d="M8 2.5V13.5M2.5 8H13.5"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  <span className="aic-add-files-label">Add files</span>
-                </button>
+                    <span>{item.tag}</span>
+                    <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      {item.category}
+                    </span>
+                  </button>
+                ))}
+              </div>
 
-                {/* 2. Mode Selector ("Build v" / "Plan v" / "Ask v") */}
-                <div className="relative shrink-0">
+              {/* Prompt Textarea */}
+              <textarea
+                ref={promptInputRef}
+                rows={1}
+                value={promptText}
+                onChange={handlePromptChange}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleSubmitPrompt();
+                  }
+                }}
+                className="aic-prompt-input"
+                placeholder={
+                  isRecording
+                    ? 'Mendengarkan suara Anda...'
+                    : isProcessing
+                    ? 'Sedang memproses jawaban...'
+                    : placeholder
+                }
+                aria-label="Prompt input"
+              />
+
+              {/* Bottom Controls Bar */}
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2 relative">
+                {/* Left Controls Group */}
+                <div className="flex items-center gap-1 sm:gap-2.5 flex-1 min-w-0">
+                  {/* 1. "+ Add files" Expanding Button */}
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setModelMenuOpen(false);
-                      setHoveredModelId(null);
-                      setContextMenuOpen(false);
-                      setModeMenuOpen((prev) => !prev);
-                    }}
-                    className={`aic-pill-control aic-mode-btn ${
-                      modeMenuOpen ? 'menu-open' : ''
-                    }`}
-                    aria-haspopup="true"
-                    aria-expanded={modeMenuOpen}
-                    aria-label={`Mode ${mode}`}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="aic-pill-control aic-add-files-btn shrink-0"
+                    aria-label="Add files"
+                    title="Lampirkan file atau gambar"
                   >
-                    <span className="mode-btn-text transition-colors">{mode}</span>
                     <svg
-                      width="13"
-                      height="13"
+                      width="16"
+                      height="16"
                       viewBox="0 0 16 16"
                       fill="none"
-                      className="mt-0.5"
-                      style={{ color: 'var(--chevron-color)' }}
+                      className="flex-shrink-0"
+                      style={{ color: 'var(--icon-primary)' }}
                     >
                       <path
-                        d="M4 6L8 10L12 6"
+                        d="M8 2.5V13.5M2.5 8H13.5"
                         stroke="currentColor"
-                        strokeWidth="1.65"
+                        strokeWidth="1.6"
                         strokeLinecap="round"
-                        strokeLinejoin="round"
                       />
                     </svg>
+                    <span className="aic-add-files-label">Add files</span>
                   </button>
 
-                  {/* Mode Popover Menu */}
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className={`aic-glass-popover ${
-                      modeMenuOpen ? 'aic-popover-visible' : 'aic-popover-hidden'
-                    } absolute left-0 bottom-0 w-[148px] rounded-[18px] p-1.5 z-30`}
-                    role="menu"
-                  >
-                    <div className="flex flex-col gap-0.5">
-                      {orderedModes.map((modeOption) => {
-                        const isSelected = modeOption === mode;
-                        return (
-                          <button
-                            key={modeOption}
-                            type="button"
-                            role="menuitem"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setMode(modeOption);
-                              setModeMenuOpen(false);
-                            }}
-                            className="aic-mode-menu-item w-full text-left border-0 bg-transparent"
-                          >
-                            <span>{modeOption}</span>
-                            {isSelected && <CheckmarkIcon />}
-                          </button>
-                        );
-                      })}
+                  {/* 2. Mode Selector ("Build v" / "Plan v" / "Ask v") */}
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setModelMenuOpen(false);
+                        setContextMenuOpen(false);
+                        setModeMenuOpen((prev) => !prev);
+                      }}
+                      className={`aic-pill-control aic-mode-btn ${
+                        modeMenuOpen ? 'menu-open' : ''
+                      }`}
+                      aria-haspopup="true"
+                      aria-expanded={modeMenuOpen}
+                      aria-label={`Mode ${mode}`}
+                    >
+                      <span className="mode-btn-text transition-colors">{mode}</span>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        className="mt-0.5"
+                        style={{ color: 'var(--chevron-color)' }}
+                      >
+                        <path
+                          d="M4 6L8 10L12 6"
+                          stroke="currentColor"
+                          strokeWidth="1.65"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+
+                    {/* Mode Popover Menu */}
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className={`aic-glass-popover ${
+                        modeMenuOpen ? 'aic-popover-visible' : 'aic-popover-hidden'
+                      } absolute left-0 bottom-0 w-[148px] rounded-[18px] p-1.5 z-30`}
+                      role="menu"
+                    >
+                      <div className="flex flex-col gap-0.5">
+                        {orderedModes.map((modeOption) => {
+                          const isSelected = modeOption === mode;
+                          return (
+                            <button
+                              key={modeOption}
+                              type="button"
+                              role="menuitem"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMode(modeOption);
+                                setModeMenuOpen(false);
+                              }}
+                              className="aic-mode-menu-item w-full text-left border-0 bg-transparent"
+                            >
+                              <span>{modeOption}</span>
+                              {isSelected && <CheckmarkIcon />}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* 3. Model & Effort Selector (Live Kenari Models + Brand Logos) */}
-                <div className="relative inline-flex items-center min-w-0 flex-1 sm:flex-initial">
-                  {!autoMode ? (
+                  {/* 3. Model & Effort Selector */}
+                  <div className="static sm:relative inline-flex items-center min-w-0 flex-1 sm:flex-initial">
                     <button
                       type="button"
                       onClick={handleOpenModelMenu}
                       className="aic-model-trigger-btn max-w-full min-w-0"
                       aria-haspopup="true"
                       aria-expanded={modelMenuOpen}
-                      aria-label={
-                        activeModel
-                          ? `Pilih model ${activeModel.name} ${activeModel.effort}`
-                          : hasKeyState
-                          ? 'Belum ada model'
-                          : 'Pasang API Key Kenari'
-                      }
+                      aria-label={`Pilih model, sekarang ${activeModel.name} ${activeModel.effort}`}
                     >
-                      {activeModel ? (
-                        <>
-                          <span className="w-[22px] h-[22px] sm:w-[26px] sm:h-[26px] rounded-full bg-[#0d0d10] flex items-center justify-center flex-shrink-0 border border-white/10">
-                            <ModelProviderIcon provider={activeModel.provider} size={14} />
-                          </span>
-                          <span className="flex items-baseline gap-1.5 whitespace-nowrap min-w-0">
-                            <span
-                              className="font-medium truncate max-w-[140px] sm:max-w-[220px]"
-                              style={{ color: 'var(--text-primary)' }}
-                            >
-                              {activeModel.name}
-                            </span>
-                            <span
-                              className="hidden sm:inline font-normal shrink-0"
-                              style={{ color: 'var(--text-secondary)' }}
-                            >
-                              {activeModel.effort}
-                            </span>
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="w-[22px] h-[22px] sm:w-[26px] sm:h-[26px] rounded-full bg-amber-500/15 flex items-center justify-center flex-shrink-0 border border-amber-500/30 text-amber-500">
-                            <KeyRound size={13} />
-                          </span>
-                          <span
-                            className="font-medium truncate max-w-[150px] sm:max-w-[220px]"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            {hasKeyState ? 'Belum ada model' : 'Belum ada model'}
-                          </span>
-                        </>
-                      )}
+                      <span className="hidden sm:flex shrink-0">
+                        <ModelProviderIcon provider={activeModel.provider} size={21} />
+                      </span>
+                      <span className="flex items-baseline gap-1.5 whitespace-nowrap min-w-0">
+                        <span className="font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                          {activeModel.name}
+                        </span>
+                        <span
+                          className="hidden sm:inline font-normal shrink-0"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {activeModel.effort}
+                        </span>
+                      </span>
                       <svg
                         width="13"
                         height="13"
@@ -1995,562 +1494,156 @@ export default function AIComposer({
                         />
                       </svg>
                     </button>
-                  ) : (
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={handleOpenModelMenu}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleOpenModelMenu(e as unknown as React.MouseEvent);
-                        }
-                      }}
-                      className={`aic-auto-trigger-btn ${
-                        tourHoverAutoPill ? 'hovered-state' : ''
-                      }`}
-                      aria-label="Auto model routing"
-                    >
-                      <span
-                        className="font-medium select-none"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        Auto
-                      </span>
-                      <span
-                        className="aic-auto-chevron mt-0.5"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
-                          <path
-                            d="M4 6L8 10L12 6"
-                            stroke="currentColor"
-                            strokeWidth="1.65"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </span>
-                      <span className="aic-auto-inline-switch">
-                        <span
-                          role="switch"
-                          aria-checked={true}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAutoMode(false);
-                            setTourHoverAutoPill(false);
-                          }}
-                          className="aic-ios-switch on"
-                          title="Nonaktifkan Auto routing"
-                        >
-                          <span className="aic-ios-switch-thumb" />
-                        </span>
-                      </span>
-                    </div>
-                  )}
 
-                  {/* Model Selector Popover Menu */}
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className={`aic-glass-popover ${
-                      modelMenuOpen ? 'aic-popover-visible' : 'aic-popover-hidden'
-                    } absolute -left-20 sm:left-0 bottom-0 w-[256px] sm:w-[276px] rounded-[20px] p-2 z-30`}
-                  >
-                    {/* Collapsible Search Models + Sync Kenari Button */}
-                    <div
-                      onMouseEnter={() => {
-                        isHoveringModelRowRef.current = false;
-                        setHoveredModelId(null);
-                      }}
-                      className={`aic-search-row-wrap ${
-                        searchRevealed || searchQuery.length > 0 ? 'revealed' : ''
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-lg">
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          className="flex-shrink-0"
-                          style={{ color: 'var(--text-secondary)' }}
+                    {/* Model and effort, in one panel */}
+                    <AnimatePresence>
+                      {modelMenuOpen && (
+                        <motion.div
+                          role="dialog"
+                          aria-label="Model dan tingkat berpikir"
+                          onClick={(e) => e.stopPropagation()}
+                          initial={{ opacity: 0, y: modelMenuBelow ? -8 : 8, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: modelMenuBelow ? -6 : 6, scale: 0.98, pointerEvents: 'none' }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          className={`aic-glass-popover aic-model-menu ${
+                            modelMenuBelow ? 'top-full mt-2.5' : 'bottom-full mb-2.5'
+                          } absolute left-0 right-0 sm:right-auto sm:w-[348px] z-30`}
                         >
-                          <circle
-                            cx="7.2"
-                            cy="7.2"
-                            r="4.8"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                          />
-                          <path
-                            d="M10.8 10.8L13.8 13.8"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                        <input
-                          ref={searchInputRef}
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search Kenari models..."
-                          aria-label="Search models"
-                          autoComplete="off"
-                          className="w-full bg-transparent border-none outline-none text-[13.5px] font-normal tracking-[-0.011em]"
-                          style={{ color: 'var(--text-primary)' }}
-                        />
-                        {searchQuery && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSearchQuery('');
-                              searchInputRef.current?.focus();
-                            }}
-                            aria-label="Clear model search"
-                            className="text-xs opacity-70 hover:opacity-100 cursor-pointer px-1"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            ×
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void syncKenariCatalog();
-                          }}
-                          title={`Sinkronkan katalog model dari kenari.id (${
-                            modelCatalogSource === 'live' ? 'Live' : 'Katalog'
-                          })`}
-                          aria-label="Refresh Kenari models"
-                          className="p-1 rounded-md opacity-75 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          <RefreshCw
-                            size={12}
-                            className={isRefreshingModels ? 'animate-spin text-emerald-500' : ''}
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Auto Toggle Row */}
-                    <div
-                      onMouseEnter={() => {
-                        isHoveringModelRowRef.current = false;
-                        setHoveredModelId(null);
-                      }}
-                      className="flex items-center justify-between px-2.5 h-8"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className="text-[14px] font-medium tracking-[-0.011em]"
-                          style={{ color: 'var(--text-primary)' }}
-                        >
-                          Auto
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                            modelCatalogSource === 'empty'
-                              ? 'bg-amber-500/15 text-amber-500'
-                              : 'bg-emerald-500/10 text-emerald-500'
-                          }`}
-                          title="Sumber katalog model Kenari AI"
-                        >
-                          {modelCatalogSource === 'live'
-                            ? 'kenari.id'
-                            : modelCatalogSource === 'cache'
-                            ? 'cache'
-                            : 'kosong'}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={autoMode}
-                        aria-label="Auto model routing"
-                        onClick={handleToggleAutoInMenu}
-                        className={`aic-ios-switch ${autoMode ? 'on' : ''}`}
-                      >
-                        <span className="aic-ios-switch-thumb" />
-                      </button>
-                    </div>
-
-                    {/* Cohesive fav / all Segmented Filter Bar Below Auto */}
-                    <div
-                      role="tablist"
-                      aria-label="Filter models"
-                      onMouseEnter={() => {
-                        isHoveringModelRowRef.current = false;
-                        setHoveredModelId(null);
-                      }}
-                      className="aic-model-filter-bar"
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={modelFilterTab === 'fav'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setModelFilterTab('fav');
-                          setHoveredModelId(null);
-                        }}
-                        className={`aic-model-filter-pill ${
-                          modelFilterTab === 'fav' ? 'active' : ''
-                        }`}
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 16 16"
-                          fill={modelFilterTab === 'fav' ? '#FACC15' : 'none'}
-                          stroke={modelFilterTab === 'fav' ? '#FACC15' : 'currentColor'}
-                          strokeWidth="1.4"
-                          strokeLinejoin="round"
-                          className="flex-shrink-0"
-                        >
-                          <path d="M8 1.6L9.95 5.55L14.3 6.18L11.15 9.25L11.89 13.58L8 11.53L4.11 13.58L4.85 9.25L1.7 6.18L6.05 5.55L8 1.6Z" />
-                        </svg>
-                        <span>fav</span>
-                        {favCount > 0 && (
-                          <span
-                            className="text-[11px] font-normal opacity-75"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            {favCount}
-                          </span>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={modelFilterTab === 'all'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setModelFilterTab('all');
-                          setHoveredModelId(null);
-                        }}
-                        className={`aic-model-filter-pill ${
-                          modelFilterTab === 'all' ? 'active' : ''
-                        }`}
-                      >
-                        <span>all</span>
-                        <span
-                          className="text-[11px] font-normal opacity-70"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          {models.length}
-                        </span>
-                      </button>
-                    </div>
-
-                    {/* Scrollable Kenari Models List (Empty when unconfigured) */}
-                    <div className="flex flex-col gap-0.5 max-h-[268px] overflow-y-auto pr-0.5">
-                      {models.length === 0 ? (
-                        <div className="px-3 py-4 text-center space-y-2.5">
-                          <div
-                            className="text-[12.5px] leading-relaxed"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            {hasKeyState
-                              ? 'Daftar model Kenari masih kosong. Tekan muat ulang untuk mengambil model live dari kenari.id.'
-                              : 'Belum ada model terpasang. Pasang API Key Kenari terlebih dahulu agar daftar model kenari.id dimuat.'}
-                          </div>
-                          <div className="flex items-center justify-center gap-2 flex-wrap">
-                            {onOpenKenariModal && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setModelMenuOpen(false);
-                                  onOpenKenariModal();
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer transition-colors"
-                              >
-                                <KeyRound size={12} />
-                                <span>{hasKeyState ? 'Kelola API Key' : 'Pasang API Key'}</span>
-                              </button>
-                            )}
-                            {hasKeyState && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void syncKenariCatalog();
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-200/70 dark:bg-white/10 text-xs font-semibold cursor-pointer transition-colors"
-                                style={{ color: 'var(--text-primary)' }}
-                              >
-                                <RefreshCw size={12} className={isRefreshingModels ? 'animate-spin' : ''} />
-                                <span>Muat Model</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ) : visibleModels.length === 0 ? (
-                        <div
-                          className="px-3 py-3 text-center text-[13px] tracking-[-0.01em]"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          {modelFilterTab === 'fav' ? (
-                            <>
-                              Belum ada model favorit. Pindah ke{' '}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setModelFilterTab('all');
-                                }}
-                                className="underline font-medium cursor-pointer"
-                                style={{ color: 'var(--text-primary)' }}
-                              >
-                                all
-                              </button>{' '}
-                              dan tekan ★.
-                            </>
-                          ) : (
-                            'Model tidak ditemukan'
-                          )}
-                        </div>
-                      ) : (
-                        visibleModels.map((m) => {
-                          const isSelected =
-                            !autoMode &&
-                            activeModel !== null &&
-                            normalizeModelKey(m.id) === normalizeModelKey(activeModel.id);
-                          const isHovered = m.id === hoveredModelId;
-                          return (
-                            <div
-                              key={m.id}
-                              role="menuitem"
-                              onClick={(e) => handleSelectModel(e, m.id)}
-                              onMouseEnter={() => {
-                                clearHideEffortTimeout();
-                                isHoveringModelRowRef.current = true;
-                                if (modelMenuPointerReady) {
-                                  setHoveredModelId(m.id);
-                                }
+                          <div className="relative grid grid-cols-2 gap-2">
+                            {/* Moved with CSS: a shared layout animation in here keeps the closed panel in the page. */}
+                            <span
+                              aria-hidden="true"
+                              className="aic-model-pick"
+                              style={{
+                                transform: `translateX(calc(${models.findIndex((m) => m.id === activeModel.id)} * (100% + 8px)))`,
                               }}
-                              onMouseMove={() => {
-                                clearHideEffortTimeout();
-                                isHoveringModelRowRef.current = true;
-                                if (!modelMenuPointerReady) {
-                                  setModelMenuPointerReady(true);
-                                }
-                                if (hoveredModelId !== m.id) {
-                                  setHoveredModelId(m.id);
-                                }
-                              }}
-                              onMouseLeave={() => {
-                                isHoveringModelRowRef.current = false;
-                                scheduleHideEffortSubmenu();
-                              }}
-                              className={`aic-model-row shrink-0 ${
-                                isHovered ? 'active-hover' : ''
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0 pr-1">
-                                <span
-                                  className="w-[26px] h-[26px] rounded-full bg-[#0c0c0f] flex items-center justify-center flex-shrink-0 border border-white/10"
-                                  title={m.providerLabel}
+                            />
+                            {models.map((m) => {
+                              const isActive = m.id === activeModel.id;
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  aria-pressed={isActive}
+                                  onClick={() => setActiveModelId(m.id)}
+                                  className="aic-model-tile"
                                 >
-                                  <ModelProviderIcon provider={m.provider} size={14} />
-                                </span>
-                                <span className="text-[13.5px] truncate flex items-center">
-                                  <span
-                                    className="font-medium truncate"
-                                    style={{ color: 'var(--text-primary)' }}
-                                  >
+                                  <span className="relative flex items-start justify-between h-9">
+                                    <ModelProviderIcon provider={m.provider} size={32} />
+                                    <span className={`aic-model-check ${isActive ? 'on' : ''}`}>
+                                      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                        <path
+                                          d="M2.4 6.3 4.9 8.8 9.6 3.6"
+                                          stroke="currentColor"
+                                          strokeWidth="1.9"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                        />
+                                      </svg>
+                                    </span>
+                                  </span>
+                                  <span className="relative block mt-2.5 text-[14.5px] font-semibold leading-tight">
                                     {m.name}
                                   </span>
-                                  {m.isFree && (
-                                    <span className="ml-1 px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-500 text-[9px] font-mono font-bold uppercase shrink-0">
-                                      FREE
-                                    </span>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setHoveredModelId((prev) =>
-                                        prev === m.id ? null : m.id
-                                      );
-                                    }}
-                                    title="Ubah Effort level"
-                                    aria-label={`Effort ${m.effort} untuk ${m.name}`}
-                                    className="font-normal ml-1 px-1 py-0.5 rounded-md hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer text-[12px] shrink-0"
-                                    style={{ color: 'var(--text-secondary)' }}
-                                  >
-                                    {m.effort}
-                                  </button>
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleToggleFavStar(e, m.id)}
-                                  className={`aic-fav-star-btn ${m.isFav ? 'starred' : ''}`}
-                                  title={
-                                    m.isFav
-                                      ? 'Hapus dari favorit'
-                                      : 'Tambahkan ke favorit'
-                                  }
-                                  aria-label={`Toggle favourite for ${m.name}`}
-                                >
-                                  {m.isFav ? (
-                                    <svg
-                                      width="13.5"
-                                      height="13.5"
-                                      viewBox="0 0 16 16"
-                                      fill="#FACC15"
-                                      stroke="#FACC15"
-                                      strokeWidth="1.2"
-                                      strokeLinejoin="round"
-                                    >
-                                      <path d="M8 1.6L9.95 5.55L14.3 6.18L11.15 9.25L11.89 13.58L8 11.53L4.11 13.58L4.85 9.25L1.7 6.18L6.05 5.55L8 1.6Z" />
-                                    </svg>
-                                  ) : (
-                                    <svg
-                                      width="13.5"
-                                      height="13.5"
-                                      viewBox="0 0 16 16"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="1.35"
-                                      strokeLinejoin="round"
-                                    >
-                                      <path d="M8 1.6L9.95 5.55L14.3 6.18L11.15 9.25L11.89 13.58L8 11.53L4.11 13.58L4.85 9.25L1.7 6.18L6.05 5.55L8 1.6Z" />
-                                    </svg>
-                                  )}
+                                  <span className="aic-model-note relative block mt-1 text-[12px] leading-tight">
+                                    {m.note}
+                                  </span>
                                 </button>
-                              </div>
-                              {isSelected && <CheckmarkIcon />}
-                            </div>
-                          );
-                        })
+                              );
+                            })}
+                          </div>
+                          <EffortSlider
+                            value={COMPOSER_TO_SLIDER_EFFORT[activeModel.effort] ?? 'medium'}
+                            recommended={
+                              COMPOSER_TO_SLIDER_EFFORT[activeModel.defaultEffort] ?? 'medium'
+                            }
+                            onValueChange={(next) =>
+                              commitModelEffort(activeModel.id, SLIDER_TO_COMPOSER_EFFORT[next])
+                            }
+                            className="px-1.5 pt-4 pb-1"
+                          />
+                        </motion.div>
                       )}
-                    </div>
-
-                    {/* EffortSlider Floating Submenu (side-docked on sm+, stacked above on mobile) */}
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        clearHideEffortTimeout();
-                        isDraggingEffortRef.current = true;
-                      }}
-                      onMouseEnter={() => {
-                        clearHideEffortTimeout();
-                        isHoveringEffortMenuRef.current = true;
-                      }}
-                      onMouseLeave={() => {
-                        isHoveringEffortMenuRef.current = false;
-                        scheduleHideEffortSubmenu();
-                      }}
-                      style={
-                        {
-                          '--effort-bottom': `${effortBottomOffsetPx}px`,
-                        } as React.CSSProperties
-                      }
-                      className={`aic-effort-submenu-bridge transition-all duration-150 origin-bottom-left ${
-                        isEffortMenuVisible
-                          ? 'opacity-100 scale-100 pointer-events-auto'
-                          : 'opacity-0 scale-95 pointer-events-none'
-                      } absolute left-0 bottom-full mb-2 sm:left-[284px] sm:mb-0 sm:bottom-[var(--effort-bottom)] z-50`}
-                    >
-                      {hoveredModel && (
-                        <EffortSlider
-                          value={COMPOSER_TO_SLIDER_EFFORT[hoveredModel.effort] ?? 'high'}
-                          recommended={COMPOSER_TO_SLIDER_EFFORT[hoveredModel.defaultEffort] ?? 'medium'}
-                          onValueChange={(nextSliderId) => {
-                            const mapped = SLIDER_TO_COMPOSER_EFFORT[nextSliderId] ?? 'High';
-                            commitModelEffort(hoveredModel.id, mapped);
-                          }}
-                          className="w-[248px] max-w-[calc(100vw-2rem)]"
-                        />
-                      )}
-                    </div>
+                    </AnimatePresence>
                   </div>
                 </div>
-              </div>
 
-              {/* Right Controls Group */}
-              <div className="flex items-center gap-2 shrink-0">
-                {/* 4. Microphone / "Record" Expanding Button */}
-                <button
-                  type="button"
-                  onClick={handleRecordClick}
-                  className={`aic-pill-control aic-record-btn ${
-                    tourExpandRecord ? 'expanded' : ''
-                  } ${isRecording ? 'recording' : ''}`}
-                  aria-label="Record voice input"
-                  title={isRecording ? 'Hentikan rekaman suara' : 'Dikte suara'}
-                >
-                  <span
-                    className="flex-shrink-0 flex items-center justify-center"
-                    style={{ color: 'var(--icon-primary)' }}
+                {/* Right Controls Group */}
+                <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+                  {/* 4. Microphone / "Record" Expanding Button */}
+                  <button
+                    type="button"
+                    onClick={handleRecordClick}
+                    className={`aic-pill-control aic-record-btn ${isRecording ? 'recording' : ''}`}
+                    aria-label="Record voice input"
+                    title={isRecording ? 'Hentikan rekaman suara' : 'Dikte suara'}
                   >
-                    {isRecording ? (
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 aic-recording-dot" />
+                    <span
+                      className="flex-shrink-0 flex items-center justify-center"
+                      style={{ color: 'var(--icon-primary)' }}
+                    >
+                      {isRecording ? (
+                        <span className="w-2.5 h-2.5 rounded-full bg-red-500 aic-recording-dot" />
+                      ) : (
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                          <rect
+                            x="5.5"
+                            y="1.8"
+                            width="5"
+                            height="7.6"
+                            rx="2.5"
+                            stroke="currentColor"
+                            strokeWidth="1.45"
+                          />
+                          <path
+                            d="M3.2 7.2C3.2 9.85 5.35 12 8 12C10.65 12 12.8 9.85 12.8 7.2"
+                            stroke="currentColor"
+                            strokeWidth="1.45"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M8 12V14.2M5.8 14.2H10.2"
+                            stroke="currentColor"
+                            strokeWidth="1.45"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      )}
+                    </span>
+                    <span className="aic-record-label">
+                      {isRecording ? formattedRecordingTime : 'Record'}
+                    </span>
+                  </button>
+
+                  {/* 5. Submit / Cancel Up-Arrow Button */}
+                  <button
+                    type="button"
+                    onClick={handleSubmitPrompt}
+                    className={`aic-submit-btn ${
+                      isProcessing ? 'processing' : isSubmitReady ? 'ready' : ''
+                    }`}
+                    title={isProcessing ? 'Klik untuk membatalkan' : 'Kirim pesan'}
+                    aria-label={isProcessing ? 'Cancel message' : 'Send message'}
+                  >
+                    {isProcessing ? (
+                      <PiBrainFill className="animate-spin text-amber-500" size={16} />
                     ) : (
                       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                        <rect
-                          x="5.5"
-                          y="1.8"
-                          width="5"
-                          height="7.6"
-                          rx="2.5"
-                          stroke="currentColor"
-                          strokeWidth="1.45"
-                        />
                         <path
-                          d="M3.2 7.2C3.2 9.85 5.35 12 8 12C10.65 12 12.8 9.85 12.8 7.2"
+                          d="M8 12.8V3.2M8 3.2L3.8 7.4M8 3.2L12.2 7.4"
                           stroke="currentColor"
-                          strokeWidth="1.45"
+                          strokeWidth="1.6"
                           strokeLinecap="round"
-                        />
-                        <path
-                          d="M8 12V14.2M5.8 14.2H10.2"
-                          stroke="currentColor"
-                          strokeWidth="1.45"
-                          strokeLinecap="round"
+                          strokeLinejoin="round"
                         />
                       </svg>
                     )}
-                  </span>
-                  <span className="aic-record-label">
-                    {isRecording ? formattedRecordingTime : 'Record'}
-                  </span>
-                </button>
-
-                {/* 5. Submit / Cancel Up-Arrow Button */}
-                <button
-                  type="button"
-                  onClick={handleSubmitPrompt}
-                  className={`aic-submit-btn ${
-                    isProcessing ? 'processing' : isSubmitReady ? 'ready' : ''
-                  }`}
-                  title={isProcessing ? 'Klik untuk membatalkan' : 'Kirim pesan'}
-                  aria-label={isProcessing ? 'Cancel message' : 'Send message'}
-                >
-                  {isProcessing ? (
-                    <PiBrainFill className="animate-spin text-amber-500" size={16} />
-                  ) : (
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                      <path
-                        d="M8 12.8V3.2M8 3.2L3.8 7.4M8 3.2L12.2 7.4"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  )}
-                </button>
+                  </button>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
         </motion.div>
 
         {/* Bottom "Upgrade to Pro" Banner */}
@@ -2638,16 +1731,6 @@ export default function AIComposer({
             </button>
           )}
 
-          {showWalkthroughControl && (
-            <button
-              type="button"
-              onClick={runVideoWalkthrough}
-              className="aic-floating-control-pill px-3.5 py-1.5 rounded-full text-xs font-medium shadow-lg flex items-center gap-1.5"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              <span>{isPlayingTour ? 'Playing Tour...' : 'Replay Video Tour'}</span>
-            </button>
-          )}
         </div>
       )}
 

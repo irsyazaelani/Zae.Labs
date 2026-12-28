@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { sceneSrc, useSong } from "@/components/ui/song-themes";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { onSongAhead, sceneSrc, useSong } from "@/components/ui/song-themes";
+import { createPanorama, type Panorama } from "@/components/ui/story-panorama";
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -33,18 +34,61 @@ interface StarDot {
 }
 
 /**
- * Full-screen storm sky with drifting embers behind the storyline. It fades in
- * over the end of the section before `#experience` and out at `#certifications`.
+ * The world behind the storyline: a full turn around the viewer that follows the
+ * story, the pointer and the hand. It fades in over the end of the section before
+ * `#experience` and out at `#certifications`. The sky with drifting embers is there
+ * until the picture has arrived; the flat scene only where the turn cannot be drawn.
  */
 export default function GalaxyBackdrop() {
   const rootRef = useRef<HTMLDivElement>(null);
   const wormRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLCanvasElement>(null);
+  const panorama = useRef<Panorama | null>(null);
+  const near = useRef(false);
+  const [flat, setFlat] = useState(false);
   const song = useSong();
+  const songNow = useRef(song);
+  songNow.current = song;
+
+  // Before the next picture is painted, so that the change of song already shows the new world.
+  useLayoutEffect(() => {
+    if (near.current) panorama.current?.show(song.scenes, song.vars.dusk);
+  }, [song]);
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const canvases = Array.from(root.querySelectorAll("canvas"));
+    const canvases = Array.from(root.querySelectorAll<HTMLCanvasElement>("canvas.zae-stars"));
+    const page = document.documentElement;
+
+    let tried = false;
+    let live = false;
+    const world = () => {
+      if (tried) return panorama.current;
+      tried = true;
+      panorama.current = worldRef.current && createPanorama(worldRef.current, {
+        onReady: () => {
+          root.dataset.pano = "on";
+          page.dataset.pano = "on";
+        },
+        onLoss: () => delete root.dataset.pano,
+        onFail: () => setFlat(true),
+      });
+      if (!panorama.current) setFlat(true);
+      panorama.current?.live(live);
+      return panorama.current;
+    };
+    const forgetAhead = onSongAhead((next, now) => (live ? panorama.current?.prepare(next.scenes, now) : undefined));
+
+    // Fetched and handed to the graphics card in a quiet moment, long before anyone gets here:
+    // doing that in the middle of a scroll would be felt as a hitch.
+    const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    const fetchTimer = window.setTimeout(() => {
+      const run = () => void world()?.prepare(songNow.current.scenes, true).catch(() => undefined);
+      if (thrifty) return;
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 4000 });
+      else run();
+    }, 5000);
 
     const rand = mulberry32(20261211);
     const stars: StarDot[] = [];
@@ -110,6 +154,7 @@ export default function GalaxyBackdrop() {
       drawnW = window.innerWidth;
       drawnH = window.innerHeight;
       drawStars();
+      panorama.current?.resize();
     };
     let drawnW = 0;
     let drawnH = 0;
@@ -150,14 +195,15 @@ export default function GalaxyBackdrop() {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let wormAt = -1;
     const syncWorm = () => {
+      const y = window.scrollY;
+      const story = clamp01((y - edges.enterEnd - edges.enterSpan) / Math.max(1, edges.exitStart - edges.enterEnd - edges.enterSpan));
+      if (!calm) panorama.current?.travel(story);
       const worm = wormRef.current;
       if (!worm || calm) return;
-      const y = window.scrollY;
       const rise = Math.min(
         smoothstep01((y - edges.enterEnd - edges.enterSpan * 0.7) / (edges.enterSpan * 1.1)),
         smoothstep01((edges.exitStart - y) / edges.exitSpan),
       );
-      const story = clamp01((y - edges.enterEnd - edges.enterSpan) / Math.max(1, edges.exitStart - edges.enterEnd - edges.enterSpan));
       const at = rise + story;
       if (Math.abs(at - wormAt) < 0.0006) return;
       wormAt = at;
@@ -167,14 +213,20 @@ export default function GalaxyBackdrop() {
     const syncOpacity = () => {
       scrollRaf = 0;
       const next = computeOpacity();
+      if (!near.current && edges.enterEnd > 0 && window.scrollY > edges.enterEnd - 3 * window.innerHeight) {
+        near.current = true;
+        world()?.show(songNow.current.scenes, songNow.current.vars.dusk);
+      }
       if (next > 0.005) syncWorm();
       if (Math.abs(next - currentOpacity) < 0.0005) return;
       currentOpacity = next;
       root.style.opacity = next.toFixed(4);
       root.style.visibility = next > 0.005 ? "visible" : "hidden";
-      root.toggleAttribute("data-on", next > 0.005);
+      live = next > 0.005;
+      root.toggleAttribute("data-on", live);
+      panorama.current?.live(live);
       // Fully covered by this backdrop: no need to keep drawing the one underneath.
-      document.documentElement.classList.toggle("zae-galaxy-full", next > 0.995);
+      page.classList.toggle("zae-galaxy-full", next > 0.995);
     };
 
     const scheduleSync = () => {
@@ -200,11 +252,63 @@ export default function GalaxyBackdrop() {
     window.addEventListener("resize", onResize);
     window.addEventListener("zae-nav-scroll-end", scheduleSync);
 
+    // Looking around: hold any empty spot of the storyline and turn the world.
+    // On a touch screen a swipe over the cards moves the story, so there it is the space above and below them.
+    const hand = { id: -1, x: 0, y: 0, vx: 0, vy: 0, at: 0 };
+    let held: Element | null = null;
+    const onDown = (e: PointerEvent) => {
+      if (!live || !root.dataset.pano || e.button !== 0 || held || !(e.target instanceof Element)) return;
+      const story = e.target.closest("#experience");
+      if (!story || e.target.closest('a,button,input,.timeline-step-card,[class*=":cursor-grab"]')) return;
+      if (e.pointerType === "touch" && e.target.closest(".timeline-slider")) return;
+      held = story;
+      held.classList.add("zae-looking");
+      Object.assign(hand, { id: e.pointerId, x: e.clientX, y: e.clientY, vx: 0, vy: 0, at: e.timeStamp });
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!live) return;
+      if (held) {
+        if (e.pointerId !== hand.id) return;
+        const dx = e.clientX - hand.x;
+        const dy = e.clientY - hand.y;
+        const dt = Math.max(1, e.timeStamp - hand.at);
+        hand.vx += (dx / dt - hand.vx) * 0.4;
+        hand.vy += (dy / dt - hand.vy) * 0.4;
+        Object.assign(hand, { x: e.clientX, y: e.clientY, at: e.timeStamp });
+        panorama.current?.drag(dx, dy);
+      } else if (e.pointerType === "mouse") {
+        panorama.current?.lean((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!held || e.pointerId !== hand.id) return;
+      held.classList.remove("zae-looking");
+      held = null;
+      // Let go while moving and it swings on for a moment.
+      if (e.type === "pointerup" && e.timeStamp - hand.at < 60) panorama.current?.drag(hand.vx * 220, hand.vy * 110);
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+
     // Extra delayed sync after initial GSAP ScrollTrigger spacer layout stabilizes
     const initTimer = window.setTimeout(syncOpacity, 280);
 
     return () => {
-      document.documentElement.classList.remove("zae-galaxy-full");
+      page.classList.remove("zae-galaxy-full");
+      delete page.dataset.pano;
+      delete root.dataset.pano;
+      held?.classList.remove("zae-looking");
+      forgetAhead();
+      window.clearTimeout(fetchTimer);
+      panorama.current?.destroy();
+      panorama.current = null;
+      near.current = false;
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       ro.disconnect();
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
       window.clearTimeout(initTimer);
@@ -232,6 +336,7 @@ export default function GalaxyBackdrop() {
           "var(--space-bg)",
       }}
     >
+      <div className="zae-under">
       {/* Left-upper violet & magenta deep-space nebula (echoes TemporalLoom plume palette) */}
       <div
         style={{
@@ -283,6 +388,18 @@ export default function GalaxyBackdrop() {
       />
 
       <style>{`
+        .zae-under{position:absolute;inset:0}
+        /* As tall as the screen without its address bar, so that sliding it away uncovers nothing. */
+        .zae-world{position:absolute;left:0;top:0;display:block;width:100%;height:100%;height:max(100%,100lvh);opacity:0;transition:opacity .7s ease}
+        [data-pano=on]>.zae-world{opacity:1}
+        [data-pano=on]>.zae-under{visibility:hidden;transition:visibility 0s .75s}
+        [data-pano=on] .zae-stars{animation:none!important}
+        :root[data-pano] #experience{cursor:grab;touch-action:pan-y pinch-zoom}
+        :root[data-pano] #experience canvas{cursor:grab}
+        :root[data-pano] #experience .timeline-step-card{cursor:auto}
+        #experience .zae-look{display:none}
+        @media (hover:hover) and (pointer:fine){:root[data-pano] #experience .zae-look{display:inline}}
+        #experience.zae-looking,#experience.zae-looking *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
         .zae-stars{position:absolute;inset:0;display:block;width:100%;height:100%}
         [data-slot=galaxy-backdrop]:not([data-on]) *{animation-play-state:paused!important}
         @keyframes zaeTwinkle{0%,100%{opacity:.95}50%{opacity:.4}}
@@ -299,12 +416,16 @@ export default function GalaxyBackdrop() {
       <canvas className="zae-stars" />
       <canvas className="zae-stars" />
       <canvas className="zae-stars" />
-      <div className="zae-dune">
-        <div ref={wormRef} className="zae-worm">
-          <img data-scene="worm" src={sceneSrc("worm", song)} width={1800} height={900} alt="" decoding="async" {...{ fetchpriority: "low" }} draggable={false} />
+      {flat && (
+        <div className="zae-dune">
+          <div ref={wormRef} className="zae-worm">
+            <img data-scene="worm" src={sceneSrc("worm", song)} width={1800} height={900} alt="" decoding="async" {...{ fetchpriority: "low" }} draggable={false} />
+          </div>
+          <img data-scene="wormsand" src={sceneSrc("wormsand", song)} width={2000} height={1000} alt="" decoding="async" {...{ fetchpriority: "low" }} draggable={false} />
         </div>
-        <img data-scene="wormsand" src={sceneSrc("wormsand", song)} width={2000} height={1000} alt="" decoding="async" {...{ fetchpriority: "low" }} draggable={false} />
+      )}
       </div>
+      <canvas ref={worldRef} className="zae-world" />
     </div>
   );
 }

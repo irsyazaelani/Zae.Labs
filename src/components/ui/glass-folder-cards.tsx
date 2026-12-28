@@ -1032,9 +1032,7 @@ canvas.gf-sheet-art[data-ready] { opacity: 1; filter: none; }
 }
 .gf-key--more {
   color: #111113;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .92) 0%, rgba(226, 226, 230, .82) 100%);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .95) 0%, rgba(230, 230, 233, .9) 100%);
   box-shadow:
     inset 0 1px 0 #fff,
     inset 0 -2px 4px rgba(0, 0, 0, .06),
@@ -1105,7 +1103,7 @@ canvas.gf-sheet-art[data-ready] { opacity: 1; filter: none; }
 
 @media (max-width: 768px), (pointer: coarse) {
   .gf-front { -webkit-backdrop-filter: blur(8px) saturate(1.25); backdrop-filter: blur(8px) saturate(1.25); }
-  .gf-menu, .gf-key--more { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .gf-menu { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

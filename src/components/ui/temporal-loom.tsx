@@ -2545,6 +2545,9 @@ interface LoomStats {
 const INTRO = { fadeIn: 0.45, revealStart: 0.04, mouthAt: 0.72, flangeAt: 1.05, endAt: 1.55, settle: 2.0 };
 const ZERO2 = new THREE.Vector2();
 
+/** The entrance: it turns from its round face to its side, spinning hard, and only then catches fire. */
+const ARRIVE = { ignite: 0.8, turn: 1.7, spin: 2.2, face: -80, whirl: 70, lamps: 0.6 };
+
 function revealFront(t: number): number {
   if (t < INTRO.revealStart) return X_START - 2;
   if (t < INTRO.mouthAt) return lerp(X_START - 2, X_MOUTH, easeInOutSine((t - INTRO.revealStart) / (INTRO.mouthAt - INTRO.revealStart)));
@@ -2598,6 +2601,7 @@ class LoomEngine {
   private running = false;
   private time = 0;
   private introTime = 0;
+  private arrival = Infinity;
   private last = 0;
   private dpr = 1;
   private width = 1;
@@ -2636,7 +2640,8 @@ class LoomEngine {
     const quality = opts.quality ?? 'medium';
     this.profile = QUALITY[quality];
     // Light devices draw the scene at half rate: the page around it stays at full rate.
-    this.frameGap = quality === 'low' ? 1000 / 34 : 0;
+    // Never faster than 60 pictures a second: on a 120 or 165 Hz screen the rest is only heat.
+    this.frameGap = quality === 'low' ? 1000 / 34 : 1000 / 60;
     this.orientation = opts.orientation ?? 'auto';
     this.alignOutputCenter = opts.alignOutputCenter ?? false;
     this.transparentBackground = opts.transparentBackground ?? false;
@@ -2766,8 +2771,8 @@ class LoomEngine {
       const tick = Math.max(0, (now - lastTick) / 1000);
       lastTick = now;
       this.measure(tick);
-      // While the page scrolls, light devices keep their time for the scroll itself.
-      const scrolling = this.frameGap > 0 && now - this.lastScroll < 140;
+      // While the page scrolls, the graphics card keeps its time for the scroll itself.
+      const scrolling = now - this.lastScroll < 140;
       if (now - this.last < (scrolling ? this.frameGap * 1.7 : this.frameGap) - 1) return;
       const raw = Math.max(0, (now - this.last) / 1000);
       this.last = now;
@@ -2788,6 +2793,12 @@ class LoomEngine {
 
   replayIntro(): void {
     this.introTime = 0;
+  }
+
+  /** Plays the entrance from its first moment. The clock only runs while pictures are drawn. */
+  arrive(): void {
+    this.arrival = 0;
+    this.introTime = -ARRIVE.ignite;
   }
 
   toggleFreeCamera(force?: boolean): boolean {
@@ -2843,8 +2854,10 @@ class LoomEngine {
     const s = this.settings;
     this.time += dt;
     this.introTime += dt;
+    this.arrival += dt;
     const t = this.time;
     const it = this.introTime;
+    const rush = Math.pow(1 - clamp01(this.arrival / ARRIVE.spin), 2);
 
     const surgeAge = t - this.surgeAt;
     const surgeFront = X_START + surgeAge * 9.5;
@@ -2888,14 +2901,15 @@ class LoomEngine {
     this.dust.uniforms.uIntensity.value = s.dust;
     this.embers.uniforms.uIntensity.value = s.embers * (1 + flare * 1.5);
     this.embers.uniforms.uBurst.value = flare;
-    this.structure.update(t, dt, Math.max(0.03, ignite) * (1 + flare * 0.6), s.spin);
+    this.structure.update(t, dt, Math.max(0.03, ignite, ARRIVE.lamps * Math.sqrt(rush)) * (1 + flare * 0.6), s.spin * (1 + ARRIVE.whirl * rush));
     const rolled = this.orientation === 'auto' && this.width / this.height < 0.8;
     this.core.update(ignite, s.coreIntensity, flare, t, rolled ? 0.25 : 1);
 
     this.updateLightScreenPosition();
     this.cinematic.time = t;
     this.cinematic.streakScale = rolled ? 0.2 : 1;
-    this.cinematic.fade = smoothstep(0, INTRO.fadeIn, it) * 0.85 + 0.15 * Math.min(1, it * 4);
+    const shown = Number.isFinite(this.arrival) ? this.arrival : it;
+    this.cinematic.fade = smoothstep(0, INTRO.fadeIn, shown) * 0.85 + 0.15 * Math.min(1, shown * 4);
 
     this.composer.render(dt);
   }
@@ -2920,13 +2934,14 @@ class LoomEngine {
     this.camera.up.set(portrait ? 1 : 0, portrait ? 0 : 1, 0);
     const fit = portrait ? 1.3 : clamp(1.65 / aspect, 1, 1.7);
     this.zoom += (this.zoomTarget - this.zoom) * damp(4, dt || 0.016);
-    const settle = easeInOutCubic(it / INTRO.settle);
+    const settle = easeInOutCubic(clamp01(it / INTRO.settle));
+    const turn = 1 - smoothstep(0.1, ARRIVE.turn, this.arrival);
     const radius = 17 * fit * lerp(1.3, 1, settle) * this.zoom * (1 + Math.sin(t * 0.031) * 0.015);
 
     const drift = this.settings.autoCamera ? 1 : 0;
     const par = this.pointer.parallax;
     const baseYaw = this.alignOutputCenter ? 12 : 11;
-    const yaw = THREE.MathUtils.degToRad(baseYaw + Math.sin(t * 0.05) * 2.5 * drift + par.x * 5);
+    const yaw = THREE.MathUtils.degToRad(baseYaw + Math.sin(t * 0.05) * 2.5 * drift + par.x * 5 + (ARRIVE.face - baseYaw) * turn);
     const pitch = this.alignOutputCenter
       ? 0
       : THREE.MathUtils.degToRad(
@@ -2970,6 +2985,8 @@ class LoomEngine {
     pf.ema += (raw - pf.ema) * 0.05;
     pf.frames++;
     if (this.introTime < 1 || pf.frames < 40 || this.time - pf.lastAdapt < 1.2) return;
+    // A new resolution means new buffers, which is felt as a hitch: wait until the page rests.
+    if (performance.now() - this.lastScroll < 600) return;
     const maxDpr = Math.min(window.devicePixelRatio || 1, this.profile.maxDpr, pf.ceiling);
     if (pf.ema > 1 / 45 && this.dpr > 0.75) {
       pf.ceiling = this.dpr - 0.25;
@@ -3023,6 +3040,14 @@ class LoomEngine {
     if (moved < 6 && performance.now() - this.pointer.downTime < 400) this.surge();
   };
 
+  /** Off, the wheel is not even listened to, so it scrolls the page as smoothly as anywhere else. */
+  setWheelZoom(on: boolean): void {
+    const el = this.renderer.domElement;
+    this.orbit.enableZoom = on;
+    el.removeEventListener('wheel', this.onWheel);
+    if (on) el.addEventListener('wheel', this.onWheel, { passive: false });
+  }
+
   private onWheel = (e: WheelEvent) => {
     if (this.freeCamera) return;
     e.preventDefault();
@@ -3035,7 +3060,6 @@ class LoomEngine {
     el.addEventListener('pointerleave', this.onPointerLeave);
     el.addEventListener('pointerdown', this.onPointerDown);
     el.addEventListener('pointerup', this.onPointerUp);
-    el.addEventListener('wheel', this.onWheel, { passive: false });
   }
 
   private unbindEvents(): void {
@@ -3059,6 +3083,8 @@ export interface TemporalLoomProps {
   settings?: Partial<LoomSettings>;
   /** Play the ignition intro on mount. */
   intro?: boolean;
+  /** Filled with a function that plays the entrance: it spins in and catches fire. */
+  arriveRef?: React.MutableRefObject<(() => void) | null>;
   /** Let the scroll wheel dolly the camera. Off by default so the page can scroll. */
   zoomOnScroll?: boolean;
   /** Keep the loom horizontal on narrow viewports so its output connects to a horizontal timeline. */
@@ -3101,6 +3127,7 @@ export default function TemporalLoom({
   quality = 'auto',
   settings,
   intro = true,
+  arriveRef,
   zoomOnScroll = false,
   orientation = 'auto',
   alignOutputCenter = false,
@@ -3138,6 +3165,8 @@ export default function TemporalLoom({
     setOrbiting(false);
     if (!intro || software) engine.seek(0, INTRO.settle);
     engineRef.current = engine;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (arriveRef) arriveRef.current = () => (calm || software ? engine.seek(0, INTRO.settle) : engine.arrive());
 
     let inView = false;
     let ready = false;
@@ -3166,10 +3195,11 @@ export default function TemporalLoom({
       document.removeEventListener('visibilitychange', syncActive);
       visibility.disconnect();
       engineRef.current = null;
+      if (arriveRef) arriveRef.current = null;
       engine.dispose();
       engine.renderer.forceContextLoss();
     };
-  }, [quality, intro, orientation, alignOutputCenter, transparentBackground]);
+  }, [quality, intro, arriveRef, orientation, alignOutputCenter, transparentBackground]);
 
   React.useEffect(() => {
     settingsRef.current = settings;
@@ -3177,12 +3207,8 @@ export default function TemporalLoom({
   }, [settings]);
 
   React.useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || zoomOnScroll) return;
-    const block = (e: WheelEvent) => e.stopPropagation();
-    stage.addEventListener('wheel', block, { capture: true, passive: true });
-    return () => stage.removeEventListener('wheel', block, { capture: true });
-  }, [zoomOnScroll]);
+    engineRef.current?.setWheelZoom(zoomOnScroll);
+  }, [zoomOnScroll, quality, intro, orientation, alignOutputCenter, transparentBackground]);
 
   const surge = () => engineRef.current?.surge();
   const replay = () => engineRef.current?.replayIntro();

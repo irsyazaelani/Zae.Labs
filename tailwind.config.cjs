@@ -2,6 +2,15 @@
 // dev server would never see a new colour.
 const tailwindcssAnimate = require("tailwindcss-animate")
 
+// The usual zinc greys, unless an area sets its own --zinc-* (the chat does, see index.css).
+const ZINC = {
+  50: "250 250 250", 100: "244 244 245", 200: "228 228 231", 300: "212 212 216", 400: "161 161 170", 500: "113 113 122",
+  600: "82 82 91", 700: "63 63 70", 800: "39 39 42", 900: "24 24 27", 950: "9 9 11",
+}
+const zinc = Object.fromEntries(
+  Object.entries(ZINC).map(([step, rgb]) => [step, `rgb(var(--zinc-${step}, ${rgb}) / <alpha-value>)`])
+)
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: ["class"],
@@ -14,6 +23,8 @@ module.exports = {
       colors: {
         ink: "rgb(var(--ink-rgb) / <alpha-value>)",
         surface: "rgb(var(--surface) / <alpha-value>)",
+        song: "rgb(var(--accent-rgb) / <alpha-value>)",
+        zinc,
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {

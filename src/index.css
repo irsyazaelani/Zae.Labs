@@ -59,24 +59,25 @@
 
   .zae-chat-root.dark {
     color-scheme: dark;
-    --background: 222.2 84% 4.9%;
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    --background: 240 6% 4%;
     --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
+    --card: 240 7% 8%;
     --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
+    --popover: 240 7% 8%;
     --popover-foreground: 210 40% 98%;
     --primary: 210 40% 98%;
     --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
+    --secondary: 240 5% 15%;
     --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
+    --muted: 240 5% 15%;
+    --muted-foreground: 240 5% 65%;
+    --accent: 240 5% 15%;
     --accent-foreground: 210 40% 98%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
+    --border: 240 5% 18%;
+    --input: 240 5% 18%;
     --ring: 212.8 100% 47.3%;
     --color-background: hsl(var(--background));
     --color-foreground: hsl(var(--foreground));
@@ -98,6 +99,103 @@
     --sidebar-accent-foreground: 240 4.8% 95.9%;
     --sidebar-border: 240 3.7% 15.9%;
     --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .zae-chat-root.dark * {
+    scrollbar-width: thin;
+  }
+
+  /* The chat on the page wears the colours of the song that is playing (song-themes.ts). */
+  .zae-chat-root.zae-chat-themed {
+    --zinc-50: var(--tone-50);
+    --zinc-100: var(--tone-100);
+    --zinc-200: var(--tone-200);
+    --zinc-300: var(--tone-300);
+    --zinc-400: var(--tone-400);
+    --zinc-500: var(--tone-500);
+    --zinc-600: var(--tone-600);
+    --zinc-700: var(--tone-700);
+    --zinc-800: var(--tone-800);
+    --zinc-900: var(--tone-900);
+    --zinc-950: var(--tone-950);
+    --background: var(--tone-0-hsl);
+    --foreground: var(--tone-900-hsl);
+    --card: var(--tone-0-hsl);
+    --card-foreground: var(--tone-900-hsl);
+    --popover: var(--tone-0-hsl);
+    --popover-foreground: var(--tone-900-hsl);
+    --primary: var(--tone-900-hsl);
+    --primary-foreground: var(--tone-0-hsl);
+    --secondary: var(--tone-100-hsl);
+    --secondary-foreground: var(--tone-900-hsl);
+    --muted: var(--tone-100-hsl);
+    --muted-foreground: var(--tone-500-hsl);
+    --accent: var(--tone-100-hsl);
+    --accent-foreground: var(--tone-900-hsl);
+    --border: var(--tone-200-hsl);
+    --input: var(--tone-200-hsl);
+    --ring: var(--tone-900-hsl);
+    --lumesec: rgb(var(--accent-rgb));
+    --lumesec-soft: rgb(var(--accent-rgb));
+    --lumesec-shine: rgb(var(--tone-950));
+    --lumesec-glint: rgb(var(--robot-eye));
+  }
+
+  .zae-chat-themed ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .zae-chat-themed ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .zae-chat-themed ::-webkit-scrollbar-thumb {
+    background: rgb(var(--ink-rgb) / 0.22);
+    border-radius: 6px;
+  }
+
+  /* Firefox */
+  @supports not selector(::-webkit-scrollbar) {
+    .zae-chat-themed * {
+      scrollbar-width: thin;
+      scrollbar-color: rgb(var(--ink-rgb) / 0.24) transparent;
+    }
+  }
+
+  .zae-chat-root.zae-chat-themed .aic-root {
+    --card-bg: rgb(var(--surface));
+    --card-border: rgb(var(--ink-rgb) / 0.13);
+    --card-focus-border: rgb(var(--ink-rgb) / 0.28);
+    --card-shadow: 0 22px 46px -20px rgb(var(--shade) / 0.28), 0 2px 8px -2px rgb(var(--shade) / 0.08);
+    --pill-bg: rgb(var(--tone-100));
+    --pill-hover-bg: rgb(var(--tone-200));
+    --pill-border: rgb(var(--ink-rgb) / 0.1);
+    --pill-hover-border: rgb(var(--ink-rgb) / 0.2);
+    --pill-inset: none;
+    --ghost-hover-bg: rgb(var(--ink-rgb) / 0.05);
+    --ghost-hover-border: rgb(var(--ink-rgb) / 0.09);
+    --popover-bg-start: rgb(var(--surface));
+    --popover-bg-end: rgb(var(--tone-50));
+    --popover-border: rgb(var(--ink-rgb) / 0.13);
+    --popover-shadow: 0 22px 48px -12px rgb(var(--shade) / 0.32), 0 4px 14px -4px rgb(var(--shade) / 0.12);
+    --menu-item-hover: rgb(var(--ink-rgb) / 0.06);
+    --text-primary: var(--ink);
+    --text-secondary: rgb(var(--tone-500));
+    --text-muted: rgb(var(--tone-500));
+    --placeholder-color: rgb(var(--tone-500));
+    --icon-primary: var(--ink);
+    --chevron-color: rgb(var(--tone-500));
+    --submit-bg: rgb(var(--tone-100));
+    --submit-border: rgb(var(--ink-rgb) / 0.1);
+    --submit-color: rgb(var(--tone-500));
+    --submit-ready-bg: rgb(var(--accent-rgb));
+    --submit-ready-border: rgb(var(--accent-rgb));
+    --submit-ready-color: #fff;
+    --toast-bg: rgb(var(--surface));
+    --toast-border: rgb(var(--ink-rgb) / 0.13);
+    --chip-bg: rgb(var(--surface));
+    --chip-border: rgb(var(--ink-rgb) / 0.14);
   }
 }
 
@@ -123,6 +221,21 @@
 @keyframes heroZoom {
   0%   { transform: scale(1.12); }
   100% { transform: scale(1); }
+}
+
+/* Zae AI: loading-state.tsx */
+@keyframes pixel-on {
+  0%, 100% { opacity: 0.12; }
+  50%      { opacity: 1; }
+}
+
+@keyframes shimmer-text {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-state-anim { animation: none !important; }
 }
 
 .hero-anim {

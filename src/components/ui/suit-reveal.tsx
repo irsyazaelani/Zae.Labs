@@ -1,8 +1,9 @@
 import * as React from "react"
 
-// Where the suit picture lies on the 4:5 portrait, in percent of its box.
+import { suitSrc, useSong } from "./song-themes"
+
+// Where the suit pictures lie on the 4:5 portrait, in percent of its box.
 const BOX = { left: 40.222, top: 45.173, width: 59.778, height: 58.474 }
-const SUIT = "/zae-suit.webp"
 
 /** A blot with a ragged rim, so the change creeps over the cloth instead of being a neat circle. */
 function makeBlot(size: number, seed: number) {
@@ -28,12 +29,15 @@ function makeBlot(size: number, seed: number) {
 }
 
 /**
- * Lies over the portrait: around the pointer the shirt turns into a desert suit
- * and turns back a moment after the pointer has moved on. Without a pointer the
- * change wanders over the shirt by itself, once with a mouse and repeatedly on phones.
+ * Lies over the portrait: around the pointer the shirt turns into the outfit of the
+ * song that is chosen and turns back a moment after the pointer has moved on. Without a
+ * pointer the change wanders over the shirt by itself: once for each song with a mouse,
+ * repeatedly on phones.
  */
 export function SuitReveal() {
   const canvas = React.useRef<HTMLCanvasElement>(null)
+  const change = React.useRef<(src: string) => void>()
+  const song = useSong()
 
   React.useEffect(() => {
     const el = canvas.current
@@ -43,7 +47,8 @@ export function SuitReveal() {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     const touch = window.matchMedia("(hover: none)").matches
 
-    const suit = new Image()
+    // The outfit that is wanted, and the one that is loaded or on its way.
+    let wanted = "", asked = "", suit = new Image()
     const layer = () => document.createElement("canvas").getContext("2d")!
     // The changed area, its slightly larger glowing rim, and a sheet to put them together.
     const area = layer(), rim = layer(), sheet = layer()
@@ -80,6 +85,10 @@ export function SuitReveal() {
       c.globalCompositeOperation = "source-over"
     }
 
+    const wipe = () => {
+      for (const c of [ctx, area, rim]) c.clearRect(0, 0, w, h)
+    }
+
     let quiet = 0
     const frame = (now: number) => {
       raf = 0
@@ -111,13 +120,9 @@ export function SuitReveal() {
         quiet = 0
       } else quiet += dt
 
+      // Nothing left to see: wipe the last traces and stop drawing.
+      if (quiet > 1100) return wipe()
       ctx.clearRect(0, 0, w, h)
-      if (quiet > 1100) {
-        // Nothing left to see: wipe the last traces and stop drawing.
-        area.clearRect(0, 0, w, h)
-        rim.clearRect(0, 0, w, h)
-        return
-      }
       const put = (mask: CanvasRenderingContext2D, paint: () => void) => {
         sheet.globalCompositeOperation = "copy"
         sheet.drawImage(suit, 0, 0, w, h)
@@ -157,6 +162,31 @@ export function SuitReveal() {
       }, ms)
     }
 
+    const dress = () => {
+      const img = new Image()
+      asked = img.src = wanted
+      suit = img
+      img.decode().then(() => {
+        if (suit !== img) return // another song was chosen meanwhile
+        ready = true
+        resize()
+        if (over) wake()
+        else if (visible && (touch || !tours)) plan(900)
+      }, () => { if (suit === img) asked = "" })
+    }
+    change.current = (src) => {
+      if (src === wanted) return
+      wanted = src
+      ready = false
+      tours = size = 0
+      tour = -1
+      window.clearTimeout(wait)
+      cancelAnimationFrame(raf)
+      raf = 0
+      wipe()
+      if (visible) dress()
+    }
+
     const move = (e: PointerEvent) => {
       const box = el.getBoundingClientRect()
       tx = ((e.clientX - box.left) / box.width) * w
@@ -176,14 +206,8 @@ export function SuitReveal() {
     const io = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting
       if (!visible) { cancelAnimationFrame(raf); raf = 0; tour = -1; window.clearTimeout(wait); return }
-      if (!suit.src) {
-        suit.onload = () => {
-          ready = true
-          resize()
-          if (touch || !tours) plan(900)
-        }
-        suit.src = SUIT
-      } else if (ready && (touch || !tours)) plan(900)
+      if (asked !== wanted) dress()
+      else if (ready && (touch || !tours)) plan(900)
     }, { threshold: 0.35 })
     const ro = new ResizeObserver(resize)
     io.observe(el)
@@ -204,9 +228,11 @@ export function SuitReveal() {
     }
   }, [])
 
+  React.useEffect(() => change.current?.(suitSrc(song)), [song])
+
   return (
     <div aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: "100%", aspectRatio: "4/5", borderRadius: 24, overflow: "hidden", pointerEvents: "none" }}>
-      <canvas ref={canvas} style={{ position: "absolute", left: `${BOX.left}%`, top: `${BOX.top}%`, width: `${BOX.width}%`, height: `${BOX.height}%` }} />
+      <canvas ref={canvas} data-scene="suit" style={{ position: "absolute", left: `${BOX.left}%`, top: `${BOX.top}%`, width: `${BOX.width}%`, height: `${BOX.height}%` }} />
     </div>
   )
 }

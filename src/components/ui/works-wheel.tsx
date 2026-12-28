@@ -67,6 +67,12 @@ const WHEEL_UNITS = 900;
 const DRAG_UNITS = 420;
 /** Quiet time after the last wheel event before the wheel settles on an item. */
 const SETTLE = 140;
+
+/** A pause this long in the wheel starts a new gesture. */
+const GESTURE = 260;
+
+/** The page counts as moving until this long after its last scroll step. */
+const PAGE_REST = 320;
 /** Fraction of the remaining distance closed each frame. 1 = no smoothing. */
 const EASE = 0.12;
 
@@ -291,7 +297,19 @@ export function WorksWheel({
   React.useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+    // Whoever owns a gesture keeps it: a page that is on its way past is not
+    // stopped just because the drum slid under the cursor.
+    let pageAt = -Infinity;
+    let wheelAt = -Infinity;
+    let passing = false;
+    const onPage = () => {
+      pageAt = performance.now();
+    };
     const onWheel = (event: WheelEvent) => {
+      const now = performance.now();
+      if (now - wheelAt > GESTURE || passing) passing = now - pageAt < PAGE_REST;
+      wheelAt = now;
+      if (passing) return;
       const next = target.current + event.deltaY / WHEEL_UNITS;
       if (next > 0 && next < last + 1) event.preventDefault();
       to(next);
@@ -305,8 +323,10 @@ export function WorksWheel({
         SETTLE,
       );
     };
+    window.addEventListener("scroll", onPage, { passive: true });
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => {
+      window.removeEventListener("scroll", onPage);
       el.removeEventListener("wheel", onWheel);
       window.clearTimeout(settling.current);
     };
